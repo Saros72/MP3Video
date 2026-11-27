@@ -20,7 +20,10 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
+import com.arthenica.ffmpegkit.LogCallback
 import com.arthenica.ffmpegkit.ReturnCode
+import com.arthenica.ffmpegkit.StatisticsCallback
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -177,18 +180,23 @@ class MainActivity : ComponentActivity() {
         logView.text = ""
         append("> ffmpeg $command\n\n")
 
-        FFmpegKit.executeAsync(command, { session ->
-            val rc = session.returnCode
-            runOnUiThread {
-                append(
-                    when {
-                        ReturnCode.isSuccess(rc) -> "\nHOTOVO\n"
-                        ReturnCode.isCancel(rc) -> "\nZRUŠENO\n"
-                        else -> "\nCHYBA (kód $rc)\n"
-                    }
-                )
-            }
-        }, { l -> runOnUiThread { append(l.message) } })
+        FFmpegKit.executeAsync(
+            command,
+            FFmpegSessionCompleteCallback { session ->
+                val rc = session.returnCode
+                runOnUiThread {
+                    append(
+                        when {
+                            ReturnCode.isSuccess(rc) -> "\nHOTOVO\n"
+                            ReturnCode.isCancel(rc) -> "\nZRUŠENO\n"
+                            else -> "\nCHYBA (kód $rc)\n"
+                        }
+                    )
+                }
+            },
+            LogCallback { l -> runOnUiThread { append(l.message) } },
+            StatisticsCallback { },
+        )
     }
 
     private fun saveToMovies() {
