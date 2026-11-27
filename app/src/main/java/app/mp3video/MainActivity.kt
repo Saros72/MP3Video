@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
         root.addView(coverBtn)
         root.addView(cmd)
         root.addView(row(
+            button("Kontrola") { check() },
             button("Encodery") { run("-hide_banner -encoders") },
             button("Filtry") { run("-hide_banner -filters") },
         ))
@@ -223,6 +224,37 @@ class MainActivity : ComponentActivity() {
             LogCallback { l -> runOnUiThread { append(l.message) } },
             StatisticsCallback { },
         )
+    }
+
+    // Krátký přehled: co z potřebného ffmpeg v aplikaci opravdu má
+    private fun check() = safe {
+        logView.text = ""
+        append("Kontrola, chvilku strpení…\n")
+        thread {
+            val report = try {
+                val version = FFmpegKit.execute("-version").output.orEmpty()
+                    .lineSequence().firstOrNull() ?: "?"
+                val enc = FFmpegKit.execute("-hide_banner -encoders").output.orEmpty()
+                val fil = FFmpegKit.execute("-hide_banner -filters").output.orEmpty()
+
+                fun item(text: String, name: String): String {
+                    val found = Regex("\\s" + Regex.escape(name) + "\\s").containsMatchIn(text)
+                    return (if (found) "ANO  " else "NE   ") + name + "\n"
+                }
+
+                val sb = StringBuilder()
+                sb.append(version).append("\n\nEncodery:\n")
+                listOf("h264_mediacodec", "libx264", "libopenh264", "mpeg4", "aac", "libvpx-vp9")
+                    .forEach { sb.append(item(enc, it)) }
+                sb.append("\nFiltry:\n")
+                listOf("showwaves", "showfreqs", "gradients", "alphamerge", "gblur", "overlay", "scale", "pad")
+                    .forEach { sb.append(item(fil, it)) }
+                sb.toString()
+            } catch (t: Throwable) {
+                "CHYBA: ${t.stackTraceToString().take(1500)}"
+            }
+            runOnUiThread { append(report + "\n") }
+        }
     }
 
     private fun saveToMovies() = safe {
