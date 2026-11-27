@@ -26,5 +26,7 @@ android {
 dependencies {
     // LGPL varianta. Pro x264 (GPL-3.0) změň na ffmpeg-kit-full-gpl
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
+    // FFmpegKit ji potřebuje za běhu, ale ve své závislosti ji nedeklaruje
+    implementation("com.arthenica:smart-exception-java:0.2.1")
     implementation("androidx.activity:activity-ktx:1.9.3")
 }
