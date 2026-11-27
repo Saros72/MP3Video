@@ -1,7 +1,7 @@
 name: Build APK
 
 on:
-  push:
+#  push:
   workflow_dispatch:   # umožní spustit ručně tlačítkem v záložce Actions
 
 jobs:
