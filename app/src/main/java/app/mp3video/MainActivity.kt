@@ -62,22 +62,34 @@ class MainActivity : ComponentActivity() {
 
     private val pickAudio =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) importFile(uri, "audio") { f ->
-                audioFile = f
-                audioBtn.text = "Hudba: ${displayName(uri)}"
+            if (uri != null) safe {
+                importFile(uri, "audio") { f ->
+                    audioFile = f
+                    audioBtn.text = "Hudba: ${displayName(uri)}"
+                }
             }
         }
 
     private val pickCover =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) importFile(uri, "cover") { f ->
-                coverFile = f
-                coverBtn.text = "Cover: ${displayName(uri)}"
+            if (uri != null) safe {
+                importFile(uri, "cover") { f ->
+                    coverFile = f
+                    coverBtn.text = "Cover: ${displayName(uri)}"
+                }
             }
         }
 
+    private val crashFile: File get() = File(cacheDir, "crash.txt")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { crashFile.writeText(e.stackTraceToString()) } catch (_: Throwable) {}
+            previous?.uncaughtException(t, e)
+        }
 
         val pad = (16 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
@@ -126,6 +138,20 @@ class MainActivity : ComponentActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         setContentView(root)
+
+        if (crashFile.exists()) {
+            append("POSLEDNÍ PÁD APLIKACE:\n${crashFile.readText().take(3000)}\n\n")
+            crashFile.delete()
+        }
+    }
+
+    // Chyby se vypíšou do logu místo pádu aplikace
+    private fun safe(block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            append("CHYBA: ${t.stackTraceToString().take(2000)}\n")
+        }
     }
 
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
@@ -158,18 +184,18 @@ class MainActivity : ComponentActivity() {
                 contentResolver.openInputStream(uri)!!.use { input ->
                     dest.outputStream().use { input.copyTo(it) }
                 }
-                runOnUiThread { done(dest) }
-            } catch (e: Exception) {
-                runOnUiThread { append("Chyba kopírování: ${e.message}\n") }
+                runOnUiThread { safe { done(dest) } }
+            } catch (e: Throwable) {
+                runOnUiThread { append("Chyba kopírování: $e\n") }
             }
         }
     }
 
-    private fun run(template: String) {
+    private fun run(template: String) = safe {
         val audio = audioFile
         val cover = coverFile
-        if (template.contains("{AUDIO}") && audio == null) { append("Nejdřív vyber hudbu.\n"); return }
-        if (template.contains("{COVER}") && cover == null) { append("Nejdřív vyber cover.\n"); return }
+        if (template.contains("{AUDIO}") && audio == null) { append("Nejdřív vyber hudbu.\n"); return@safe }
+        if (template.contains("{COVER}") && cover == null) { append("Nejdřív vyber cover.\n"); return@safe }
 
         val command = template
             .replace("{AUDIO}", audio?.absolutePath ?: "")
@@ -199,15 +225,15 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun saveToMovies() {
-        if (!outFile.exists()) { append("Není co uložit (out.mp4 neexistuje).\n"); return }
+    private fun saveToMovies() = safe {
+        if (!outFile.exists()) { append("Není co uložit (out.mp4 neexistuje).\n"); return@safe }
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "mp3video_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Mp3Video")
         }
         val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-        if (uri == null) { append("Nepodařilo se vytvořit soubor ve Filmech.\n"); return }
+        if (uri == null) { append("Nepodařilo se vytvořit soubor ve Filmech.\n"); return@safe }
         thread {
             try {
                 contentResolver.openOutputStream(uri)!!.use { out ->
