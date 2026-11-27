@@ -1,1 +1,36 @@
+name: Build APK
 
+on:
+  push:
+  workflow_dispatch:   # umožní spustit ručně tlačítkem v záložce Actions
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # Pokud je projekt (settings.gradle.kts) v podsložce, napiš sem její název
+    # a stejnou předponu dej i do cesty APK dole.
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Projekt nemá gradle wrapper, proto se nainstaluje Gradle 8.9
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mp3Video-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
