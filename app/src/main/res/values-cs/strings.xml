@@ -20,6 +20,7 @@
     <string name="btn_cancel">Zrušit</string>
     <string name="btn_play">Přehrát</string>
 
+    <string name="copied">Zkopírováno do schránky.</string>
     <string name="status_ready">Připraveno.</string>
     <string name="status_pick_audio_first">Nejdřív vyber hudbu.</string>
     <string name="status_rendering">Renderuji…</string>
