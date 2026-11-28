@@ -38,6 +38,7 @@ class TestActivity : ComponentActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var runBtn: Button
     private lateinit var cancelBtn: Button
+    private lateinit var clearBtn: Button
     private lateinit var accessBtn: Button
     private var sessionId = -1L
 
@@ -64,14 +65,13 @@ class TestActivity : ComponentActivity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "Příkazový řádek ffmpeg"
+            text = "FFmpeg CLI"
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         root.addView(TextView(this).apply {
             text = "Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\n" +
-                "Soubory aplikace: ${cacheDir.absolutePath}/ (audio.mp3, cover.jpg, out.mp4)\n" +
                 "S povoleným přístupem ke všem souborům jde použít libovolná cesta, " +
                 "např. /storage/emulated/0/Download/soubor.mp3"
             textSize = 12f
@@ -100,7 +100,10 @@ class TestActivity : ComponentActivity() {
 
         runBtn = button("Spustit", true) { run() }
         cancelBtn = button("Zrušit", false) { if (sessionId >= 0) FFmpegKit.cancel(sessionId) }
-        val clearBtn = button("Smazat log", false) { logView.text = "" }
+        clearBtn = button("Smazat log", false) {
+            logView.text = ""
+            updateClearBtn()
+        }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(runBtn, cancelBtn, clearBtn).forEachIndexed { index, b ->
             buttons.addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
@@ -120,6 +123,7 @@ class TestActivity : ComponentActivity() {
 
         setContentView(root)
         setRunning(false)
+        updateClearBtn()
     }
 
     override fun onResume() {
@@ -163,6 +167,11 @@ class TestActivity : ComponentActivity() {
         listOf(runBtn, cancelBtn).forEach { it.alpha = if (it.isEnabled) 1f else 0.4f }
     }
 
+    private fun updateClearBtn() {
+        clearBtn.isEnabled = logView.text.isNotEmpty()
+        clearBtn.alpha = if (clearBtn.isEnabled) 1f else 0.4f
+    }
+
     // Vlákna ffmpegu sem posílají text; do okna se přidává maximálně desetkrát za sekundu
     private fun queue(s: String) {
         synchronized(pending) {
@@ -184,6 +193,7 @@ class TestActivity : ComponentActivity() {
     private fun append(s: String) {
         logView.append(s)
         if (logView.length() > 60000) logView.text = logView.text.takeLast(40000)
+        updateClearBtn()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
