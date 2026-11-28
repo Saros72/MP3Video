@@ -1,51 +1,29 @@
 package app.mp3video
 
-import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.text.InputType
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
 import com.arthenica.ffmpegkit.LogCallback
@@ -53,80 +31,10 @@ import com.arthenica.ffmpegkit.ReturnCode
 import com.arthenica.ffmpegkit.StatisticsCallback
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.InputStream
 import kotlin.concurrent.thread
-import kotlin.math.roundToInt
 
-// ---------- Nastavení videa ----------
-private const val GLOW = 6   // síla záře kolem vizualizace
-
-private val DARK = Color.parseColor("#0D0B1E")
-private val DEFAULT_COLORS = intArrayOf(0xFF3DDB, 0x9B30FF, 0x3B6CFF, 0x00E5FF)
-
-private val PALETTE = intArrayOf(
-    0xFF3DDB, 0xFF1E56, 0xFF4D4D, 0xFF7A00, 0xFFB000, 0xFFE600,
-    0xB6FF00, 0x39FF14, 0x00FF9C, 0x00E5FF, 0x00B8FF, 0x3B6CFF,
-    0x5A3BFF, 0x9B30FF, 0xC13BFF, 0xFF69B4, 0xFF9AA2, 0x7DF9FF,
-    0xFFFFFF, 0xD9D9D9, 0xA0A0A0, 0xFFD700, 0xFF6F00, 0x2EE6A6,
-)
-
-// Rozměry jsou pro 720p; u jiného rozlišení se přepočítají
-internal enum class Vis(val label: String, val height: Int, val margin: Int) {
-    WAVE("Vlna", 200, 30),
-    SPECTRUM("Spektrum", 200, 0),   // sloupce od spodního okraje
-    MIRROR("Zrcadlo", 220, 0),
-    NONE("Žádná", 0, 0),
-}
-
-internal class Res(val w: Int, val h: Int, val label: String)
-
-private val VIS_LIST = listOf(Vis.WAVE, Vis.SPECTRUM, Vis.MIRROR, Vis.NONE)
-private val RESOLUTIONS = listOf(Res(848, 480, "480p"), Res(1280, 720, "720p"))
-
-private fun even(base: Int, h: Int): Int = ((base * h / 720.0) / 2).roundToInt() * 2
-
-private fun bgFilter(r: Res) =
-    "scale=${r.w}:${r.h}:force_original_aspect_ratio=decrease," +
-    "pad=${r.w}:${r.h}:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p"
-
-// Vizualizace je maska, kterou obarví barevný přechod; pak záře a položení na cover
-private fun graph(vis: Vis, r: Res, colors: IntArray): String {
-    val vh = even(vis.height, r.h)
-    val margin = even(vis.margin, r.h)
-    val mask = when (vis) {
-        Vis.WAVE ->
-            "[1:a]showwaves=s=${r.w}x$vh:mode=cline:scale=sqrt:colors=white:rate=25,format=gray[mask]"
-        Vis.SPECTRUM ->
-            "[1:a]showfreqs=s=${r.w}x$vh:mode=bar:fscale=log:ascale=sqrt:colors=white|white:rate=25,format=gray[mask]"
-        else ->
-            "[1:a]showcqt=s=${r.w / 2}x$vh:r=25:axis=0:sono_h=0:bar_g=4:sono_g=4:endfreq=10000:" +
-                "bar_v='12*(0.8+f/4000)',format=gray,split[l][r];[l]hflip[l_flip];[r][l_flip]hstack[mask]"
-    }
-    val stops = colors.indices.joinToString(":") { String.format("c%d=0x%06X", it, colors[it] and 0xFFFFFF) }
-    return "[0:v]${bgFilter(r)}[bg];" +
-        "$mask;" +
-        "gradients=s=${r.w}x$vh:r=25:$stops:nb_colors=${colors.size}:x0=0:y0=0:x1=${r.w}:y1=0:speed=0,format=rgba[col];" +
-        "[col][mask]alphamerge,split[w1][w2];" +
-        "[w1]gblur=sigma=$GLOW[glow];" +
-        "[glow][w2]overlay[vis];" +
-        "[bg][vis]overlay=0:H-h-$margin,format=yuv420p[v]"
-}
-
-private fun audioArgs(a: File) =
-    if (a.extension.equals("mp3", ignoreCase = true)) "-c:a copy" else "-c:a aac -b:a 192k"
-
-private fun renderCommand(a: File, c: File, out: File, vis: Vis, r: Res, colors: IntArray): String =
-    if (vis == Vis.NONE) {
-        "-y -loop 1 -framerate 10 -i ${c.path} -i ${a.path} -vf \"${bgFilter(r)}\" " +
-            "-map 0:v:0 -map 1:a:0 -c:v h264_mediacodec -b:v 1M -g 20 -r 10 " +
-            "${audioArgs(a)} -shortest -movflags +faststart ${out.path}"
-    } else {
-        "-y -loop 1 -framerate 25 -i ${c.path} -i ${a.path} " +
-            "-filter_complex \"${graph(vis, r, colors)}\" -map \"[v]\" -map 1:a:0 " +
-            "-c:v h264_mediacodec -b:v 4M -g 50 -r 25 " +
-            "${audioArgs(a)} -shortest -movflags +faststart -f mp4 ${out.path}"
-    }
-
+// Hlavní obrazovka: výběr souborů, volby, spuštění renderu. Vzhled vizualizací je ve Visualizations.kt,
+// sestavení příkazu v RenderCommand.kt, společné prvky UI v Ui.kt, Popups.kt a AppDialog.kt.
 class MainActivity : ComponentActivity() {
 
     private var audioFile: File? = null
@@ -167,14 +75,9 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        )
+        enableDarkEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-        }
+        window.isNavigationBarContrastEnforced = false
 
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
@@ -188,17 +91,10 @@ class MainActivity : ComponentActivity() {
             setPadding(pad, pad, pad, pad)
         }
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(DARK)
+            setBackgroundColor(Theme.BG)
             addView(content)
         }
-        // Obsah se posune pod výřez kamery a stavový řádek
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
-            val i = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            v.setPadding(i.left, i.top, i.right, i.bottom)
-            WindowInsetsCompat.CONSUMED
-        }
+        scroll.applySystemBarInsets()
 
         // Titulek a menu s třemi tečkami
         val titleRow = LinearLayout(this).apply {
@@ -209,7 +105,7 @@ class MainActivity : ComponentActivity() {
             text = "MP3Video"
             textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Theme.TEXT)
             setOnLongClickListener {
                 startActivity(Intent(this@MainActivity, TestActivity::class.java))
                 true
@@ -219,7 +115,7 @@ class MainActivity : ComponentActivity() {
             text = "⋮"
             textSize = 26f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(Theme.TEXT)
             setOnClickListener { showMenu(this) }
         }
         titleRow.addView(titleView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -242,75 +138,82 @@ class MainActivity : ComponentActivity() {
             topMargin = dp(12)
         })
 
-        audioBtn = button("Vybrat hudbu", false) { pickAudio.launch(arrayOf("audio/*")) }
-        coverBtn = button("Vybrat cover (volitelné)", false) { pickCover.launch(arrayOf("image/*")) }
+        audioBtn = appButton(getString(R.string.pick_audio), false) { pickAudio.launch(arrayOf("audio/*")) }
+        coverBtn = appButton(getString(R.string.pick_cover), false) { pickCover.launch(arrayOf("image/*")) }
         coverBtn.setOnLongClickListener {
             // Dlouhý stisk zruší vybraný cover a vrátí automatický
             userCover = null
-            coverBtn.text = "Vybrat cover (volitelné)"
+            coverBtn.text = getString(R.string.pick_cover)
             refreshPreview()
             true
         }
-        content.addView(audioBtn, rowParams(top = 12))
-        content.addView(coverBtn, rowParams(top = 8))
+        content.addView(audioBtn, rowParams(12))
+        content.addView(coverBtn, rowParams(8))
         controls += audioBtn
         controls += coverBtn
 
         // Vizualizace a rozlišení vedle sebe
-        val visSpinner = spinner(VIS_LIST.map { it.label }, VIS_LIST.indexOf(vis)) { vis = VIS_LIST[it] }
-        val resSpinner = spinner(RESOLUTIONS.map { it.label }, RESOLUTIONS.indexOf(res)) { res = RESOLUTIONS[it] }
-        controls += visSpinner
-        controls += resSpinner
+        val visField = DropdownField(this).apply {
+            setItems(VIS_LIST.map { getString(it.labelRes) }, VIS_LIST.indexOf(vis)) { vis = VIS_LIST[it] }
+        }
+        val resField = DropdownField(this).apply {
+            setItems(RESOLUTIONS.map { it.label }, RESOLUTIONS.indexOf(res)) { res = RESOLUTIONS[it] }
+        }
+        controls += visField
+        controls += resField
         val pickers = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         pickers.addView(
-            column("Vizualizace", visSpinner),
+            labeledColumn(getString(R.string.label_visualization), visField),
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(8) }
         )
-        pickers.addView(column("Rozlišení", resSpinner), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        pickers.addView(
+            labeledColumn(getString(R.string.label_resolution), resField),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
         content.addView(pickers)
 
         // Barvy přechodu: čtyři kolečka, klepnutím se vybere konkrétní barva
-        content.addView(label("Barvy přechodu"))
+        content.addView(appLabel(getString(R.string.label_colors)))
         val dotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         colors.indices.forEach { i ->
             val dot = View(this)
             dot.background = dotDrawable(colors[i])
-            dot.setOnClickListener { pickColor(i) }
+            dot.setOnClickListener { showColorPicker(this) { rgb -> setColor(i, rgb) } }
             dots += dot
             controls += dot
             dotRow.addView(dot, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
         }
         content.addView(dotRow)
         gradBar = View(this)
-        gradBar.background = gradientDrawable()
-        content.addView(gradBar, rowParams(top = 10).apply { height = dp(14) })
+        gradBar.background = gradientDrawable(colors)
+        content.addView(gradBar, rowParams(10).apply { height = dp(14) })
 
         // Tlačítka jsou nad ukazatelem, takže se při spuštění nic neposouvá
-        startBtn = button("Spustit", true) { start() }
-        cancelBtn = button("Zrušit", false) {
+        startBtn = appButton(getString(R.string.btn_start), true) { start() }
+        cancelBtn = appButton(getString(R.string.btn_cancel), false) {
             if (renderId >= 0) FFmpegKit.cancel(renderId)
         }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(startBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         buttons.addView(cancelBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        content.addView(buttons, rowParams(top = 20))
+        content.addView(buttons, rowParams(20))
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progress = 0
-            progressTintList = ColorStateList.valueOf(Color.parseColor("#9B30FF"))
+            progressTintList = ColorStateList.valueOf(Theme.ACCENT)
         }
-        content.addView(progress, rowParams(top = 12))
+        content.addView(progress, rowParams(12))
 
         status = TextView(this).apply {
             textSize = 14f
-            setTextColor(Color.parseColor("#C9C6E8"))
+            setTextColor(Theme.TEXT_DIM)
             setTextIsSelectable(true)
-            text = "Připraveno."
+            text = getString(R.string.status_ready)
         }
-        content.addView(status, rowParams(top = 8))
+        content.addView(status, rowParams(8))
 
-        playBtn = button("Přehrát", false) {
+        playBtn = appButton(getString(R.string.btn_play), false) {
             val uri = lastUri
             if (uri != null) {
                 try {
@@ -320,12 +223,12 @@ class MainActivity : ComponentActivity() {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     )
                 } catch (t: Throwable) {
-                    showError("Nenašel jsem přehrávač: ${t.message}")
+                    showError(getString(R.string.err_no_player, t.message ?: ""))
                 }
             }
         }
         playBtn.visibility = View.GONE
-        content.addView(playBtn, rowParams(top = 8))
+        content.addView(playBtn, rowParams(8))
 
         setContentView(scroll)
         setRunningUi(false)
@@ -333,169 +236,40 @@ class MainActivity : ComponentActivity() {
 
         val crash = File(cacheDir, "crash.txt")
         if (crash.exists()) {
-            showError("Poslední pád aplikace:\n${crash.readText().take(1500)}")
+            showError(getString(R.string.last_crash, crash.readText().take(1500)))
             crash.delete()
         }
     }
 
-    // ---------- Menu a O aplikaci ----------
+    // ---------- Menu ----------
 
     private fun showMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-        menu.menu.add(0, 1, 0, "FFmpeg CLI")
-        menu.menu.add(0, 2, 1, "O aplikaci")
-        menu.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> startActivity(Intent(this, TestActivity::class.java))
-                2 -> showAbout()
+        val items = listOf(getString(R.string.menu_cli), getString(R.string.menu_about))
+        showPopupList(anchor, items, -1, matchAnchorWidth = false, alignEnd = true) { index ->
+            when (index) {
+                0 -> startActivity(Intent(this, TestActivity::class.java))
+                1 -> showAbout(this)
             }
-            true
-        }
-        menu.show()
-    }
-
-    private fun showAbout() {
-        val version = try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
-        } catch (t: Throwable) {
-            ""
-        }
-        val text = "MP3Video $version\n\n" +
-            "Vytvoří video z hudby (mp3) a obrázku, volitelně s animovanou vizualizací zvuku, " +
-            "například pro nahrání na YouTube. Všechno se počítá přímo v telefonu.\n\n" +
-            "Použité součásti a licence\n" +
-            "• FFmpeg, licence LGPL v3 (ffmpeg.org/legal.html)\n" +
-            "• FFmpegKit, komunitní fork dev.ffmpegkit-maintained, licence LGPL v3\n" +
-            "• Další knihovny uvnitř FFmpegu (např. LAME, Opus, libvpx, OpenH264) mají své vlastní licence.\n\n" +
-            "FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg ani se službou YouTube."
-        AlertDialog.Builder(this)
-            .setTitle("O aplikaci")
-            .setMessage(text)
-            .setPositiveButton("Zavřít", null)
-            .show()
-    }
-
-    // ---------- UI pomůcky ----------
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun rowParams(top: Int) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        topMargin = dp(top)
-    }
-
-    private fun pill(c1: Int, c2: Int) =
-        GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c1, c2)).apply {
-            cornerRadius = dp(12).toFloat()
-        }
-
-    private fun button(label: String, primary: Boolean, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        textSize = 15f
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        setTextColor(Color.WHITE)
-        background = if (primary) pill(0xFF9B30FF.toInt(), 0xFF3B6CFF.toInt())
-        else pill(0xFF2A2650.toInt(), 0xFF2A2650.toInt())
-        setOnClickListener { onClick() }
-    }
-
-    private fun label(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        setTextColor(Color.parseColor("#C9C6E8"))
-        setPadding(0, dp(16), 0, dp(4))
-    }
-
-    private fun column(title: String, view: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(label(title))
-        addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-    }
-
-    private fun spinner(items: List<String>, selected: Int, onSelect: (Int) -> Unit) = Spinner(this).apply {
-        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, items).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        setSelection(selected)
-        onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
-                onSelect(position)
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
     }
 
-    private fun dotDrawable(rgb: Int) = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(0xFF000000.toInt() or rgb)
-        setStroke(dp(2), Color.argb(120, 255, 255, 255))
-    }
-
-    private fun gradientDrawable() = GradientDrawable(
-        GradientDrawable.Orientation.LEFT_RIGHT,
-        IntArray(colors.size) { 0xFF000000.toInt() or colors[it] }
-    ).apply { cornerRadius = dp(6).toFloat() }
+    // ---------- Barvy ----------
 
     private fun setColor(index: Int, rgb: Int) {
         colors[index] = rgb and 0xFFFFFF
         dots[index].background = dotDrawable(colors[index])
-        gradBar.background = gradientDrawable()
+        gradBar.background = gradientDrawable(colors)
     }
 
-    // Výběr barvy: paleta a možnost zadat vlastní hex kód
-    private fun pickColor(index: Int) {
-        var dialog: AlertDialog? = null
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), 0)
-        }
-        PALETTE.toList().chunked(6).forEach { rowColors ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            rowColors.forEach { rgb ->
-                val v = View(this)
-                v.background = dotDrawable(rgb)
-                v.setOnClickListener {
-                    setColor(index, rgb)
-                    dialog?.dismiss()
-                }
-                row.addView(v, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
-                })
-            }
-            box.addView(row)
-        }
-        val hex = EditText(this).apply {
-            hint = "Vlastní barva, např. #FF8800"
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        }
-        box.addView(hex)
-
-        dialog = AlertDialog.Builder(this)
-            .setTitle("Vyber barvu")
-            .setView(box)
-            .setPositiveButton("Použít hex") { _, _ ->
-                val raw = hex.text.toString().trim().let { if (it.startsWith("#")) it else "#$it" }
-                try {
-                    setColor(index, Color.parseColor(raw))
-                } catch (e: IllegalArgumentException) {
-                    showError("Neplatný kód barvy: $raw")
-                }
-            }
-            .setNegativeButton("Zrušit", null)
-            .create()
-        dialog?.show()
-    }
+    // ---------- Stav ----------
 
     private fun showStatus(s: String) {
-        status.setTextColor(Color.parseColor("#C9C6E8"))
+        status.setTextColor(Theme.TEXT_DIM)
         status.text = s
     }
 
     private fun showError(s: String) {
-        status.setTextColor(Color.parseColor("#FF8A8A"))
+        status.setTextColor(Theme.ERROR)
         status.text = s
     }
 
@@ -514,50 +288,12 @@ class MainActivity : ComponentActivity() {
 
     private fun displayName(uri: Uri): String =
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "soubor"
-
-    // Načte obrázek zmenšený na rozumnou velikost
-    private fun decodeScaled(open: () -> InputStream?): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2000) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return open()?.use { BitmapFactory.decodeStream(it, null, opts) }
-    }
-
-    private fun generatedCover(text: String): Bitmap {
-        val w = 1280
-        val h = 720
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, 0f, h.toFloat(),
-                Color.parseColor("#2B1055"), Color.parseColor("#0D0B1E"), Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 72f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, w - 160)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setMaxLines(3)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .build()
-        canvas.save()
-        canvas.translate(80f, (h - layout.height) / 2f - 60f)
-        layout.draw(canvas)
-        canvas.restore()
-        return bmp
-    }
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "?"
 
     // Vlastní cover > obrázek z mp3 > vygenerovaná karta s názvem
     private fun coverBitmap(): Bitmap =
-        userCover ?: embedded ?: generatedCover(audioTitle ?: audioBase.ifEmpty { "MP3 ➔ MP4" })
+        userCover ?: embedded
+            ?: generatedCover(audioTitle ?: audioBase.ifEmpty { getString(R.string.cover_placeholder) })
 
     private fun coverFile(): File {
         val f = File(cacheDir, "cover.jpg")
@@ -570,7 +306,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importAudio(uri: Uri) {
-        audioBtn.text = "Načítám…"
+        audioBtn.text = getString(R.string.audio_loading)
         thread {
             try {
                 val name = displayName(uri)
@@ -600,13 +336,13 @@ class MainActivity : ComponentActivity() {
                     audioTitle = title?.takeIf { it.isNotBlank() }
                     durationSec = dur
                     embedded = pic
-                    audioBtn.text = "Hudba: $name"
+                    audioBtn.text = getString(R.string.audio_selected, name)
                     refreshPreview()
                 }
             } catch (t: Throwable) {
                 runOnUiThread {
-                    audioBtn.text = "Vybrat hudbu"
-                    showError("Hudbu se nepodařilo načíst: ${t.message}")
+                    audioBtn.text = getString(R.string.pick_audio)
+                    showError(getString(R.string.err_audio_load, t.message ?: ""))
                 }
             }
         }
@@ -621,10 +357,10 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 if (bmp == null) {
-                    showError("Obrázek se nepodařilo načíst.")
+                    showError(getString(R.string.err_cover_load))
                 } else {
                     userCover = bmp
-                    coverBtn.text = "Cover: ${displayName(uri)}"
+                    coverBtn.text = getString(R.string.cover_selected, displayName(uri))
                     refreshPreview()
                 }
             }
@@ -636,12 +372,12 @@ class MainActivity : ComponentActivity() {
     private fun start() {
         val a = audioFile
         if (a == null) {
-            showStatus("Nejdřív vyber hudbu.")
+            showStatus(getString(R.string.status_pick_audio_first))
             return
         }
         setRunningUi(true)
         progress.progress = 0
-        showStatus("Renderuji…")
+        showStatus(getString(R.string.status_rendering))
         lastLog.setLength(0)
 
         val cover = coverFile()
@@ -659,10 +395,11 @@ class MainActivity : ComponentActivity() {
                         ReturnCode.isSuccess(rc) -> saveToMovies(out)
                         ReturnCode.isCancel(rc) -> {
                             progress.progress = 0
-                            showStatus("Zrušeno.")
+                            showStatus(getString(R.string.status_cancelled))
                         }
                         else -> showError(
-                            "Renderování selhalo.\n" + synchronized(lastLog) { lastLog.takeLast(600) }
+                            getString(R.string.err_render_failed) + "\n" +
+                                synchronized(lastLog) { lastLog.takeLast(600) }
                         )
                     }
                 }
@@ -678,7 +415,7 @@ class MainActivity : ComponentActivity() {
                     val p = (st.time.toDouble() / 1000.0 / durationSec).coerceIn(0.0, 1.0)
                     runOnUiThread {
                         progress.progress = (p * 1000).toInt()
-                        status.text = "Renderuji… ${(p * 100).toInt()} %"
+                        status.text = getString(R.string.status_rendering_pct, (p * 100).toInt())
                     }
                 }
             },
@@ -687,7 +424,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveToMovies(out: File) {
-        showStatus("Ukládám…")
+        showStatus(getString(R.string.status_saving))
         thread {
             try {
                 val values = ContentValues().apply {
@@ -696,7 +433,7 @@ class MainActivity : ComponentActivity() {
                     put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Mp3Video")
                 }
                 val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("Nepodařilo se vytvořit soubor ve Filmech.")
+                    ?: error(getString(R.string.err_create_file))
                 contentResolver.openOutputStream(uri)!!.use { o ->
                     out.inputStream().use { it.copyTo(o) }
                 }
@@ -704,10 +441,10 @@ class MainActivity : ComponentActivity() {
                     lastUri = uri
                     progress.progress = 1000
                     playBtn.visibility = View.VISIBLE
-                    showStatus("Hotovo. Uloženo do Filmy/Mp3Video.")
+                    showStatus(getString(R.string.status_saved))
                 }
             } catch (t: Throwable) {
-                runOnUiThread { showError("Chyba ukládání: ${t.message}") }
+                runOnUiThread { showError(getString(R.string.err_save, t.message ?: "")) }
             }
         }
     }

@@ -1,9 +1,7 @@
 package app.mp3video
 
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,10 +20,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
 import com.arthenica.ffmpegkit.LogCallback
@@ -40,7 +34,6 @@ class TestActivity : ComponentActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var runBtn: Button
     private lateinit var cancelBtn: Button
-    private lateinit var clearBtn: Button
     private lateinit var accessBtn: Button
     private var sessionId = -1L
 
@@ -50,46 +43,33 @@ class TestActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        )
+        enableDarkEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-        }
+        window.isNavigationBarContrastEnforced = false
 
-        val pad = (16 * resources.displayMetrics.density).toInt()
+        val pad = dp(16)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0D0B1E"))
+            setBackgroundColor(Theme.BG)
             setPadding(pad, pad, pad, pad)
         }
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val i = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            v.setPadding(pad + i.left, pad + i.top, pad + i.right, pad + i.bottom)
-            WindowInsetsCompat.CONSUMED
-        }
+        root.applySystemBarInsets(pad)
 
         root.addView(TextView(this).apply {
-            text = "FFmpeg CLI"
+            text = getString(R.string.menu_cli)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Theme.TEXT)
         })
         root.addView(TextView(this).apply {
-            text = "Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\n" +
-                "S povoleným přístupem ke všem souborům jde použít libovolná cesta, " +
-                "např. /storage/emulated/0/Download/soubor.mp3"
+            text = getString(R.string.cli_hint, cacheDir.absolutePath)
             textSize = 12f
-            setTextColor(Color.parseColor("#9A97B8"))
+            setTextColor(Theme.TEXT_MUTED)
             setTextIsSelectable(true)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+        }, rowParams(6))
 
-        accessBtn = button("Povolit přístup ke všem souborům", false) { openAccessSettings() }
-        root.addView(accessBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        accessBtn = appButton(getString(R.string.cli_grant_access), false) { openAccessSettings() }
+        root.addView(accessBtn, rowParams(12))
 
         cmd = EditText(this).apply {
             hint = "-version"
@@ -99,32 +79,33 @@ class TestActivity : ComponentActivity() {
             gravity = Gravity.TOP
             minLines = 3
             maxLines = 8
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#6E6A92"))
+            setTextColor(Theme.TEXT)
+            setHintTextColor(Theme.TEXT_MUTED)
+            background = box(Theme.CARD, Theme.STROKE, 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        root.addView(cmd, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        root.addView(cmd, rowParams(12))
 
-        runBtn = button("Spustit", true) { run() }
-        cancelBtn = button("Zrušit", false) { if (sessionId >= 0) FFmpegKit.cancel(sessionId) }
-        clearBtn = button("Smazat log", false) {
-            logView.text = ""
-            updateClearBtn()
+        runBtn = appButton(getString(R.string.btn_start), true) { run() }
+        cancelBtn = appButton(getString(R.string.btn_cancel), false) {
+            if (sessionId >= 0) FFmpegKit.cancel(sessionId)
         }
+        val clearBtn = appButton(getString(R.string.cli_clear), false) { logView.text = "" }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(runBtn, cancelBtn, clearBtn).forEachIndexed { index, b ->
             buttons.addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 if (index < 2) rightMargin = dp(8)
             })
         }
-        root.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        root.addView(buttons, rowParams(8))
 
         logView = TextView(this).apply {
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#C9C6E8"))
+            setTextColor(Theme.TEXT_DIM)
             setTextIsSelectable(true)
         }
         scroll = ScrollView(this).apply { addView(logView) }
@@ -132,7 +113,6 @@ class TestActivity : ComponentActivity() {
 
         setContentView(root)
         setRunning(false)
-        updateClearBtn()
     }
 
     override fun onResume() {
@@ -154,31 +134,10 @@ class TestActivity : ComponentActivity() {
         }
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun button(label: String, primary: Boolean, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        textSize = 14f
-        maxLines = 1
-        setTextColor(Color.WHITE)
-        val c1 = if (primary) 0xFF9B30FF.toInt() else 0xFF2A2650.toInt()
-        val c2 = if (primary) 0xFF3B6CFF.toInt() else 0xFF2A2650.toInt()
-        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c1, c2)).apply {
-            cornerRadius = dp(12).toFloat()
-        }
-        setOnClickListener { onClick() }
-    }
-
     private fun setRunning(running: Boolean) {
         runBtn.isEnabled = !running
         cancelBtn.isEnabled = running
         listOf(runBtn, cancelBtn).forEach { it.alpha = if (it.isEnabled) 1f else 0.4f }
-    }
-
-    private fun updateClearBtn() {
-        clearBtn.isEnabled = logView.text.isNotEmpty()
-        clearBtn.alpha = if (clearBtn.isEnabled) 1f else 0.4f
     }
 
     // Vlákna ffmpegu sem posílají text; do okna se přidává maximálně desetkrát za sekundu
@@ -202,7 +161,6 @@ class TestActivity : ComponentActivity() {
     private fun append(s: String) {
         logView.append(s)
         if (logView.length() > 60000) logView.text = logView.text.takeLast(40000)
-        updateClearBtn()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -221,9 +179,9 @@ class TestActivity : ComponentActivity() {
                         setRunning(false)
                         append(
                             when {
-                                ReturnCode.isSuccess(rc) -> "\nHOTOVO\n\n"
-                                ReturnCode.isCancel(rc) -> "\nZRUŠENO\n\n"
-                                else -> "\nCHYBA (kód $rc)\n\n"
+                                ReturnCode.isSuccess(rc) -> "\n" + getString(R.string.cli_done) + "\n\n"
+                                ReturnCode.isCancel(rc) -> "\n" + getString(R.string.cli_cancelled) + "\n\n"
+                                else -> "\n" + getString(R.string.cli_error, rc.toString()) + "\n\n"
                             }
                         )
                     }
@@ -234,7 +192,7 @@ class TestActivity : ComponentActivity() {
             sessionId = session.sessionId
         } catch (t: Throwable) {
             setRunning(false)
-            append("CHYBA: ${t.stackTraceToString().take(1500)}\n")
+            append(getString(R.string.cli_exception, t.stackTraceToString().take(1500)) + "\n")
         }
     }
 }
