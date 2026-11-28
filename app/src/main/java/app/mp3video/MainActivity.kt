@@ -114,7 +114,6 @@ class MainActivity : ComponentActivity() {
         val menuBtn = TextView(this).apply {
             text = "⋮"
             textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Theme.TEXT)
             setOnClickListener { showMenu(this) }
