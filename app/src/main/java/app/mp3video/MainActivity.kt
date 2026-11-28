@@ -270,7 +270,7 @@ class MainActivity : ComponentActivity() {
         content.addView(pickers)
 
         // Barvy přechodu: čtyři kolečka, klepnutím se vybere konkrétní barva
-        content.addView(label("Barvy přechodu (klepni na kolečko)"))
+        content.addView(label("Barvy přechodu"))
         val dotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         colors.indices.forEach { i ->
             val dot = View(this)
@@ -342,7 +342,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add(0, 1, 0, "Příkazový řádek ffmpeg")
+        menu.menu.add(0, 1, 0, "FFmpeg CLI")
         menu.menu.add(0, 2, 1, "O aplikaci")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -557,7 +557,7 @@ class MainActivity : ComponentActivity() {
 
     // Vlastní cover > obrázek z mp3 > vygenerovaná karta s názvem
     private fun coverBitmap(): Bitmap =
-        userCover ?: embedded ?: generatedCover(audioTitle ?: audioBase.ifEmpty { "MP3Video" })
+        userCover ?: embedded ?: generatedCover(audioTitle ?: audioBase.ifEmpty { "MP3 ⟶ MP4" })
 
     private fun coverFile(): File {
         val f = File(cacheDir, "cover.jpg")
