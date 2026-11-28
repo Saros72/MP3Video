@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
         }
         val titleView = TextView(this).apply {
             text = "MP3Video"
-            textSize = 18f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.TEXT)
             setOnLongClickListener {
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
         val menuBtn = TextView(this).apply {
             text = "⋮"
             textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Theme.TEXT)
             setOnClickListener { showMenu(this) }
