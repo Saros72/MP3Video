@@ -23,6 +23,7 @@
     <string name="btn_cancel">Cancel</string>
     <string name="btn_play">Play</string>
 
+    <string name="copied">Copied to clipboard.</string>
     <string name="status_ready">Ready.</string>
     <string name="status_pick_audio_first">Choose a music file first.</string>
     <string name="status_rendering">Rendering…</string>
