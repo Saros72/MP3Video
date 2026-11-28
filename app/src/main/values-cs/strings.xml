@@ -1,1 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_about">O aplikaci</string>
 
+    <string name="pick_audio">Vybrat hudbu</string>
+    <string name="pick_cover">Vybrat cover (volitelné)</string>
+    <string name="audio_loading">Načítám…</string>
+    <string name="audio_selected">Hudba: %1$s</string>
+    <string name="cover_selected">Cover: %1$s</string>
+
+    <string name="label_visualization">Vizualizace</string>
+    <string name="label_resolution">Rozlišení</string>
+    <string name="label_colors">Barvy přechodu</string>
+    <string name="vis_wave">Vlna</string>
+    <string name="vis_spectrum">Spektrum</string>
+    <string name="vis_mirror">Zrcadlo</string>
+    <string name="vis_none">Žádná</string>
+
+    <string name="btn_start">Spustit</string>
+    <string name="btn_cancel">Zrušit</string>
+    <string name="btn_play">Přehrát</string>
+
+    <string name="status_ready">Připraveno.</string>
+    <string name="status_pick_audio_first">Nejdřív vyber hudbu.</string>
+    <string name="status_rendering">Renderuji…</string>
+    <string name="status_rendering_pct">Renderuji… %1$d %%</string>
+    <string name="status_cancelled">Zrušeno.</string>
+    <string name="status_saving">Ukládám…</string>
+    <string name="status_saved">Hotovo. Uloženo do Filmy/Mp3Video.</string>
+
+    <string name="err_render_failed">Renderování selhalo.</string>
+    <string name="err_save">Chyba ukládání: %1$s</string>
+    <string name="err_create_file">Nepodařilo se vytvořit soubor ve Filmech.</string>
+    <string name="err_no_player">Nenašel jsem přehrávač: %1$s</string>
+    <string name="err_audio_load">Hudbu se nepodařilo načíst: %1$s</string>
+    <string name="err_cover_load">Obrázek se nepodařilo načíst.</string>
+    <string name="last_crash">Poslední pád aplikace:\n%1$s</string>
+
+    <string name="pick_color">Vyber barvu</string>
+    <string name="use_hex">Použít hex</string>
+    <string name="cancel">Zrušit</string>
+    <string name="close">Zavřít</string>
+    <string name="custom_color_hint">Vlastní barva, např. #FF8800</string>
+    <string name="invalid_color">Neplatný kód barvy: %1$s</string>
+
+    <string name="about_title">O aplikaci</string>
+    <string name="about_description">Vytvoří video z hudby (mp3) a obrázku, volitelně s animovanou vizualizací zvuku, například pro nahrání na YouTube. Všechno se počítá přímo v telefonu.</string>
+    <string name="about_licenses_title">Použité součásti a licence</string>
+    <string name="about_ffmpeg">• FFmpeg, licence LGPL v3 (ffmpeg.org/legal.html)</string>
+    <string name="about_ffmpegkit">• FFmpegKit, komunitní fork dev.ffmpegkit-maintained, licence LGPL v3</string>
+    <string name="about_other">• Další knihovny uvnitř FFmpegu (např. LAME, Opus, libvpx, OpenH264) mají své vlastní licence.</string>
+    <string name="about_legal">FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg ani se službou YouTube.</string>
+
+    <string name="cli_hint">Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\nSoubory aplikace: %1$s/ (audio.mp3, cover.jpg, out.mp4)\nS povoleným přístupem ke všem souborům jde použít libovolná cesta, např. /storage/emulated/0/Download/soubor.mp3</string>
+    <string name="cli_grant_access">Povolit přístup ke všem souborům</string>
+    <string name="cli_clear">Smazat log</string>
+    <string name="cli_done">HOTOVO</string>
+    <string name="cli_cancelled">ZRUŠENO</string>
+    <string name="cli_error">CHYBA (kód %1$s)</string>
+    <string name="cli_exception">CHYBA: %1$s</string>
+</resources>
