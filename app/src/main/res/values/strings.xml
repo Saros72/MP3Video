@@ -1,1 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_cli" translatable="false">FFmpeg CLI</string>
+    <string name="cover_placeholder" translatable="false">MP3 ➔ MP4</string>
 
+    <string name="menu_about">About</string>
+
+    <string name="pick_audio">Choose music</string>
+    <string name="pick_cover">Choose cover (optional)</string>
+    <string name="audio_loading">Loading…</string>
+    <string name="audio_selected">Music: %1$s</string>
+    <string name="cover_selected">Cover: %1$s</string>
+
+    <string name="label_visualization">Visualization</string>
+    <string name="label_resolution">Resolution</string>
+    <string name="label_colors">Gradient colors</string>
+    <string name="vis_wave">Wave</string>
+    <string name="vis_spectrum">Spectrum</string>
+    <string name="vis_mirror">Mirror</string>
+    <string name="vis_none">None</string>
+
+    <string name="btn_start">Start</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_play">Play</string>
+
+    <string name="status_ready">Ready.</string>
+    <string name="status_pick_audio_first">Choose a music file first.</string>
+    <string name="status_rendering">Rendering…</string>
+    <string name="status_rendering_pct">Rendering… %1$d%%</string>
+    <string name="status_cancelled">Cancelled.</string>
+    <string name="status_saving">Saving…</string>
+    <string name="status_saved">Done. Saved to Movies/Mp3Video.</string>
+
+    <string name="err_render_failed">Rendering failed.</string>
+    <string name="err_save">Could not save: %1$s</string>
+    <string name="err_create_file">Could not create the file in Movies.</string>
+    <string name="err_no_player">No video player found: %1$s</string>
+    <string name="err_audio_load">Could not load the music: %1$s</string>
+    <string name="err_cover_load">Could not load the image.</string>
+    <string name="last_crash">Last app crash:\n%1$s</string>
+
+    <string name="pick_color">Choose a color</string>
+    <string name="use_hex">Use hex</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="custom_color_hint">Custom color, e.g. #FF8800</string>
+    <string name="invalid_color">Invalid color code: %1$s</string>
+
+    <string name="about_title">About</string>
+    <string name="about_description">Creates a video from music (mp3) and an image, optionally with an animated audio visualization, for example for uploading to YouTube. Everything is processed right on your phone.</string>
+    <string name="about_licenses_title">Components and licenses</string>
+    <string name="about_ffmpeg">• FFmpeg, LGPL v3 license (ffmpeg.org/legal.html)</string>
+    <string name="about_ffmpegkit">• FFmpegKit, community fork dev.ffmpegkit-maintained, LGPL v3 license</string>
+    <string name="about_other">• Other libraries inside FFmpeg (e.g. LAME, Opus, libvpx, OpenH264) have their own licenses.</string>
+    <string name="about_legal">FFmpeg is a trademark of Fabrice Bellard. This app is not affiliated with the FFmpeg project or with YouTube.</string>
+
+    <string name="cli_hint">Enter arguments without the word ffmpeg, e.g. -version or -h.\nApp files: %1$s/ (audio.mp3, cover.jpg, out.mp4)\nWith all-files access you can use any path, e.g. /storage/emulated/0/Download/file.mp3</string>
+    <string name="cli_grant_access">Allow access to all files</string>
+    <string name="cli_clear">Clear log</string>
+    <string name="cli_done">DONE</string>
+    <string name="cli_cancelled">CANCELLED</string>
+    <string name="cli_error">ERROR (code %1$s)</string>
+    <string name="cli_exception">ERROR: %1$s</string>
+</resources>
