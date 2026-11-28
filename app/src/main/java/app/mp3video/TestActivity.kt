@@ -1,11 +1,16 @@
 package app.mp3video
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -33,6 +38,7 @@ class TestActivity : ComponentActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var runBtn: Button
     private lateinit var cancelBtn: Button
+    private lateinit var accessBtn: Button
     private var sessionId = -1L
 
     // Výstup se sbírá a do okna se přidává po dávkách, aby dlouhé výpisy (-h) nezasekly aplikaci
@@ -65,11 +71,16 @@ class TestActivity : ComponentActivity() {
         })
         root.addView(TextView(this).apply {
             text = "Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\n" +
-                "Soubory aplikace: ${cacheDir.absolutePath}/ (audio.mp3, cover.jpg, out.mp4)"
+                "Soubory aplikace: ${cacheDir.absolutePath}/ (audio.mp3, cover.jpg, out.mp4)\n" +
+                "S povoleným přístupem ke všem souborům jde použít libovolná cesta, " +
+                "např. /storage/emulated/0/Download/soubor.mp3"
             textSize = 12f
             setTextColor(Color.parseColor("#9A97B8"))
             setTextIsSelectable(true)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+
+        accessBtn = button("Povolit přístup ke všem souborům", false) { openAccessSettings() }
+        root.addView(accessBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
 
         cmd = EditText(this).apply {
             hint = "-version"
@@ -109,6 +120,25 @@ class TestActivity : ComponentActivity() {
 
         setContentView(root)
         setRunning(false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        accessBtn.visibility = if (hasAllFilesAccess()) View.GONE else View.VISIBLE
+    }
+
+    // Bez tohoto oprávnění Android nepustí ffmpeg ke složkám jako Download (od Androidu 11)
+    private fun hasAllFilesAccess() =
+        Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+
+    private fun openAccessSettings() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        } catch (t: Throwable) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
