@@ -35,6 +35,7 @@ class TestActivity : ComponentActivity() {
     private lateinit var runBtn: Button
     private lateinit var cancelBtn: Button
     private lateinit var accessBtn: Button
+    private lateinit var clearBtn: Button
     private var sessionId = -1L
 
     // Výstup se sbírá a do okna se přidává po dávkách, aby dlouhé výpisy (-h) nezasekly aplikaci
@@ -89,11 +90,15 @@ class TestActivity : ComponentActivity() {
         }
         root.addView(cmd, rowParams(12))
 
-        runBtn = appButton(getString(R.string.btn_start), true) { run() }
-        cancelBtn = appButton(getString(R.string.btn_cancel), false) {
+        // Menší písmo, aby se do tří tlačítek vedle sebe vešel celý text
+        runBtn = appButton(getString(R.string.btn_start), true, 14f) { run() }
+        cancelBtn = appButton(getString(R.string.btn_cancel), false, 14f) {
             if (sessionId >= 0) FFmpegKit.cancel(sessionId)
         }
-        val clearBtn = appButton(getString(R.string.cli_clear), false) { logView.text = "" }
+        clearBtn = appButton(getString(R.string.cli_clear), false, 14f) {
+            logView.text = ""
+            updateClearButton()
+        }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(runBtn, cancelBtn, clearBtn).forEachIndexed { index, b ->
             buttons.addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
@@ -113,6 +118,7 @@ class TestActivity : ComponentActivity() {
 
         setContentView(root)
         setRunning(false)
+        updateClearButton()
     }
 
     override fun onResume() {
@@ -132,6 +138,13 @@ class TestActivity : ComponentActivity() {
         } catch (t: Throwable) {
             startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
+    }
+
+    // Smazat log jde použít jen když je co mazat
+    private fun updateClearButton() {
+        val hasLog = logView.length() > 0
+        clearBtn.isEnabled = hasLog
+        clearBtn.alpha = if (hasLog) 1f else 0.4f
     }
 
     private fun setRunning(running: Boolean) {
@@ -161,6 +174,7 @@ class TestActivity : ComponentActivity() {
     private fun append(s: String) {
         logView.append(s)
         if (logView.length() > 60000) logView.text = logView.text.takeLast(40000)
+        updateClearButton()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 

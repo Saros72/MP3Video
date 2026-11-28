@@ -59,10 +59,15 @@ fun Context.dotDrawable(rgb: Int): GradientDrawable = GradientDrawable().apply {
     setStroke(dp(2), Color.argb(120, 255, 255, 255))
 }
 
-fun Context.appButton(label: String, primary: Boolean, onClick: () -> Unit): Button = Button(this).apply {
+fun Context.appButton(
+    label: String,
+    primary: Boolean,
+    textSizeSp: Float = 15f,
+    onClick: () -> Unit,
+): Button = Button(this).apply {
     text = label
     isAllCaps = false
-    textSize = 15f
+    textSize = textSizeSp
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
     setTextColor(Color.WHITE)
