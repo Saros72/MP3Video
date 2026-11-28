@@ -310,7 +310,7 @@ class MainActivity : ComponentActivity() {
         }
         content.addView(status, rowParams(top = 8))
 
-        playBtn = button("Přehrát výsledek", false) {
+        playBtn = button("Přehrát", false) {
             val uri = lastUri
             if (uri != null) {
                 try {
