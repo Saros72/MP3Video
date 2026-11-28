@@ -557,7 +557,7 @@ class MainActivity : ComponentActivity() {
 
     // Vlastní cover > obrázek z mp3 > vygenerovaná karta s názvem
     private fun coverBitmap(): Bitmap =
-        userCover ?: embedded ?: generatedCover(audioTitle ?: audioBase.ifEmpty { "MP3 ⟶ MP4" })
+        userCover ?: embedded ?: generatedCover(audioTitle ?: audioBase.ifEmpty { "MP3 ➔ MP4" })
 
     private fun coverFile(): File {
         val f = File(cacheDir, "cover.jpg")
