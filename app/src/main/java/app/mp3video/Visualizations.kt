@@ -7,6 +7,10 @@ import kotlin.math.roundToInt
 
 const val GLOW = 6   // síla záře kolem vizualizace
 
+// Počet barev přechodu, který jde v aplikaci nastavit
+const val MIN_COLORS = 2
+const val MAX_COLORS = 6
+
 // Výchozí barvy přechodu zleva doprava (RGB)
 val DEFAULT_COLORS = intArrayOf(0xFF3DDB, 0x9B30FF, 0x3B6CFF, 0x00E5FF)
 

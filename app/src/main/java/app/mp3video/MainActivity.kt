@@ -1,5 +1,7 @@
 package app.mp3video
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -22,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.arthenica.ffmpegkit.FFmpegKit
@@ -46,7 +49,8 @@ class MainActivity : ComponentActivity() {
 
     private var vis = Vis.WAVE
     private var res = RESOLUTIONS[1]
-    private val colors = DEFAULT_COLORS.copyOf()
+    private val colors = DEFAULT_COLORS.toMutableList()
+    private var isRunning = false
 
     private var renderId = -1L
     private var lastUri: Uri? = null
@@ -56,6 +60,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var audioBtn: Button
     private lateinit var coverBtn: Button
     private lateinit var gradBar: View
+    private lateinit var dotRow: LinearLayout
+    private lateinit var minusBtn: TextView
+    private lateinit var plusBtn: TextView
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
     private lateinit var startBtn: Button
@@ -86,20 +93,22 @@ class MainActivity : ComponentActivity() {
         }
 
         val pad = dp(16)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Theme.BG)
+        }
+        root.applySystemBarInsets()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setPadding(pad, dp(4), pad, pad)
         }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Theme.BG)
-            addView(content)
-        }
-        scroll.applySystemBarInsets()
+        val scroll = ScrollView(this).apply { addView(content) }
 
-        // Titulek a menu s třemi tečkami
+        // Pevná hlavička: titulek a menu se třemi tečkami zůstávají na místě, posouvá se jen obsah pod nimi
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(pad, dp(4), dp(8), 0)
         }
         val titleView = TextView(this).apply {
             text = "MP3Video"
@@ -111,16 +120,12 @@ class MainActivity : ComponentActivity() {
                 true
             }
         }
-        val menuBtn = TextView(this).apply {
-            text = "⋮"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(Theme.TEXT)
-            setOnClickListener { showMenu(this) }
-        }
+        val menuBtn = MenuDotsView(this)
+        menuBtn.setOnClickListener { showMenu(menuBtn) }
         titleRow.addView(titleView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        titleRow.addView(menuBtn, LinearLayout.LayoutParams(dp(48), dp(48)))
-        content.addView(titleRow)
+        titleRow.addView(menuBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
+        root.addView(titleRow)
+        root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // Náhled coveru
         previewView = ImageView(this).apply {
@@ -172,21 +177,33 @@ class MainActivity : ComponentActivity() {
         )
         content.addView(pickers)
 
-        // Barvy přechodu: čtyři kolečka, klepnutím se vybere konkrétní barva
-        content.addView(appLabel(getString(R.string.label_colors)))
-        val dotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        colors.indices.forEach { i ->
-            val dot = View(this)
-            dot.background = dotDrawable(colors[i])
-            dot.setOnClickListener { showColorPicker(this) { rgb -> setColor(i, rgb) } }
-            dots += dot
-            controls += dot
-            dotRow.addView(dot, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
+        // Barvy přechodu: kolečka (klepnutím se vybere barva) a tlačítka − / + pro počet barev
+        val colorsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        colorsHeader.addView(appLabel(getString(R.string.label_colors)), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        minusBtn = roundButton("−") {
+            if (colors.size > MIN_COLORS) {
+                colors.removeAt(colors.lastIndex)
+                rebuildColors()
+            }
+        }
+        plusBtn = roundButton("+") {
+            if (colors.size < MAX_COLORS) {
+                colors.add(colors.last())   // nová barva začne jako kopie poslední, pak ji lze změnit
+                rebuildColors()
+            }
+        }
+        colorsHeader.addView(minusBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(8) })
+        colorsHeader.addView(plusBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
+        content.addView(colorsHeader)
+
+        dotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         content.addView(dotRow)
         gradBar = View(this)
-        gradBar.background = gradientDrawable(colors)
         content.addView(gradBar, rowParams(10).apply { height = dp(14) })
+        rebuildColors()
 
         // Tlačítka jsou nad ukazatelem, takže se při spuštění nic neposouvá
         startBtn = appButton(getString(R.string.btn_start), true) { start() }
@@ -208,8 +225,11 @@ class MainActivity : ComponentActivity() {
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(Theme.TEXT_DIM)
-            setTextIsSelectable(true)
             text = getString(R.string.status_ready)
+            setOnLongClickListener {
+                copyStatus()
+                true
+            }
         }
         content.addView(status, rowParams(8))
 
@@ -230,7 +250,7 @@ class MainActivity : ComponentActivity() {
         playBtn.visibility = View.GONE
         content.addView(playBtn, rowParams(8))
 
-        setContentView(scroll)
+        setContentView(root)
         setRunningUi(false)
         refreshPreview()
 
@@ -258,7 +278,45 @@ class MainActivity : ComponentActivity() {
     private fun setColor(index: Int, rgb: Int) {
         colors[index] = rgb and 0xFFFFFF
         dots[index].background = dotDrawable(colors[index])
-        gradBar.background = gradientDrawable(colors)
+        gradBar.background = gradientDrawable(colors.toIntArray())
+    }
+
+    // Znovu vytvoří kolečka podle aktuálního počtu barev
+    private fun rebuildColors() {
+        controls.removeAll(dots)
+        dots.clear()
+        dotRow.removeAllViews()
+        colors.forEachIndexed { i, rgb ->
+            val dot = View(this)
+            dot.background = dotDrawable(rgb)
+            dot.setOnClickListener { showColorPicker(this) { picked -> setColor(i, picked) } }
+            dots += dot
+            controls += dot
+            dotRow.addView(dot, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(8) })
+        }
+        gradBar.background = gradientDrawable(colors.toIntArray())
+        updateColorButtons()
+    }
+
+    // Tlačítka − a + jsou aktivní jen v povoleném rozsahu a když neběží render
+    private fun updateColorButtons() {
+        val canRemove = !isRunning && colors.size > MIN_COLORS
+        val canAdd = !isRunning && colors.size < MAX_COLORS
+        minusBtn.isEnabled = canRemove
+        minusBtn.alpha = if (canRemove) 1f else 0.4f
+        plusBtn.isEnabled = canAdd
+        plusBtn.alpha = if (canAdd) 1f else 0.4f
+        dots.forEach {
+            it.isEnabled = !isRunning
+            it.alpha = if (isRunning) 0.4f else 1f
+        }
+    }
+
+    // Dlouhý stisk na stavu zkopíruje text do schránky (užitečné u chybových hlášek)
+    private fun copyStatus() {
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("status", status.text))
+        Toast.makeText(this, getString(R.string.copied), Toast.LENGTH_SHORT).show()
     }
 
     // ---------- Stav ----------
@@ -274,6 +332,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setRunningUi(running: Boolean) {
+        isRunning = running
         startBtn.isEnabled = !running
         cancelBtn.isEnabled = running
         listOf(startBtn, cancelBtn).forEach { it.alpha = if (it.isEnabled) 1f else 0.4f }
@@ -282,6 +341,7 @@ class MainActivity : ComponentActivity() {
             it.alpha = if (running) 0.4f else 1f
         }
         if (running) playBtn.visibility = View.GONE
+        updateColorButtons()
     }
 
     // ---------- Soubory a cover ----------
@@ -383,7 +443,7 @@ class MainActivity : ComponentActivity() {
         val cover = coverFile()
         val out = File(cacheDir, "out.mp4")
         out.delete()
-        val cmd = renderCommand(a, cover, out, vis, res, colors)
+        val cmd = renderCommand(a, cover, out, vis, res, colors.toIntArray())
 
         val session = FFmpegKit.executeAsync(
             cmd,

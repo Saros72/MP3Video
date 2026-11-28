@@ -1,7 +1,11 @@
 package app.mp3video
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.View
@@ -108,4 +112,43 @@ fun View.applySystemBarInsets(pad: Int = 0) {
         v.setPadding(pad + i.left, pad + i.top, pad + i.right, pad + i.bottom)
         WindowInsetsCompat.CONSUMED
     }
+}
+
+// Ikona menu se třemi tečkami (menší a ostřejší než textový znak), s kruhovým efektem při klepnutí
+class MenuDotsView(context: Context) : View(context) {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.TEXT }
+
+    init {
+        isClickable = true
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(60, 255, 255, 255)),
+            null,
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+            }
+        )
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val d = resources.displayMetrics.density
+        val radius = 2f * d
+        val gap = 6f * d
+        val cx = width / 2f
+        val cy = height / 2f
+        canvas.drawCircle(cx, cy - gap, radius, paint)
+        canvas.drawCircle(cx, cy, radius, paint)
+        canvas.drawCircle(cx, cy + gap, radius, paint)
+    }
+}
+
+// Malé kulaté tlačítko se znakem (− / +)
+fun Context.roundButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+    text = label
+    textSize = 20f
+    gravity = android.view.Gravity.CENTER
+    setTextColor(Theme.TEXT)
+    background = box(Theme.SECONDARY, Color.TRANSPARENT, 18)
+    setOnClickListener { onClick() }
 }
