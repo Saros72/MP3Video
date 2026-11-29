@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 const val GLOW = 6   // síla záře kolem vizualizace
 
 // Počet barev přechodu, který jde v aplikaci nastavit
-const val MIN_COLORS = 2
+const val MIN_COLORS = 1
 const val MAX_COLORS = 6
 
 // Výchozí barvy přechodu zleva doprava (RGB)
@@ -29,8 +29,9 @@ enum class Vis(
     WAVE(R.string.vis_wave, 200, 30, { w, vh ->
         "[1:a]showwaves=s=${w}x$vh:mode=cline:scale=sqrt:colors=white:rate=25,format=gray[mask]"
     }),
-    SPECTRUM(R.string.vis_spectrum, 200, 0, { w, vh ->   // sloupce od spodního okraje
-        "[1:a]showfreqs=s=${w}x$vh:mode=bar:fscale=log:ascale=sqrt:colors=white|white:rate=25,format=gray[mask]"
+    SPECTRUM(R.string.vis_spectrum, 200, 0, { w, vh ->   // sloupce od spodního okraje přes celou šířku
+        "[1:a]showcqt=s=${w}x$vh:r=25:axis=0:sono_h=0:bar_g=4:sono_g=4:endfreq=10000:" +
+            "bar_v='12*(0.8+f/4000)',format=gray[mask]"
     }),
     MIRROR(R.string.vis_mirror, 220, 0, { w, vh ->
         "[1:a]showcqt=s=${w / 2}x$vh:r=25:axis=0:sono_h=0:bar_g=4:sono_g=4:endfreq=10000:" +
@@ -44,15 +45,15 @@ val VIS_LIST = listOf(Vis.WAVE, Vis.SPECTRUM, Vis.MIRROR, Vis.NONE)
 // Přepočet rozměru z 720p na zvolené rozlišení (vždy sudé číslo)
 fun even(base: Int, h: Int): Int = ((base * h / 720.0) / 2).roundToInt() * 2
 
-// Celý filtr: vizualizace je maska, kterou obarví barevný přechod; pak záře a položení na cover
-fun graph(vis: Vis, r: Res, colors: IntArray): String {
+// Celý filtr: vizualizace je maska, kterou obarví přechod; pak záře a položení na cover
+fun graph(vis: Vis, r: Res): String {
     val vh = even(vis.height, r.h)
     val margin = even(vis.margin, r.h)
     val mask = vis.mask(r.w, vh)
-    val stops = colors.indices.joinToString(":") { String.format("c%d=0x%06X", it, colors[it] and 0xFFFFFF) }
+    // Vstupy: 0 = cover, 1 = hudba, 2 = obrázek s barevným přechodem (viz Covers.kt, writeGradientPng)
     return "[0:v]${bgFilter(r)}[bg];" +
         "$mask;" +
-        "gradients=s=${r.w}x$vh:r=25:$stops:nb_colors=${colors.size}:x0=0:y0=0:x1=${r.w}:y1=0:speed=0,format=rgba[col];" +
+        "[2:v]format=rgba[col];" +
         "[col][mask]alphamerge,split[w1][w2];" +
         "[w1]gblur=sigma=$GLOW[glow];" +
         "[glow][w2]overlay[vis];" +

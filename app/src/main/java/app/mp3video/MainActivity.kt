@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         root.applySystemBarInsets()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, dp(4), pad, pad)
+            setPadding(pad, 0, pad, pad)
         }
         val scroll = ScrollView(this).apply { addView(content) }
 
@@ -139,9 +139,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        content.addView(previewView, LinearLayout.LayoutParams(MATCH_PARENT, dp(200)).apply {
-            topMargin = dp(12)
-        })
+        content.addView(previewView, LinearLayout.LayoutParams(MATCH_PARENT, dp(200)))
 
         audioBtn = appButton(getString(R.string.pick_audio), false) { pickAudio.launch(arrayOf("audio/*")) }
         coverBtn = appButton(getString(R.string.pick_cover), false) { pickCover.launch(arrayOf("image/*")) }
@@ -443,7 +441,9 @@ class MainActivity : ComponentActivity() {
         val cover = coverFile()
         val out = File(cacheDir, "out.mp4")
         out.delete()
-        val cmd = renderCommand(a, cover, out, vis, res, colors.toIntArray())
+        val grad = File(cacheDir, "grad.png")
+        if (vis != Vis.NONE) writeGradientPng(grad, res.w, even(vis.height, res.h), colors.toIntArray())
+        val cmd = renderCommand(a, cover, out, vis, res, grad)
 
         val session = FFmpegKit.executeAsync(
             cmd,

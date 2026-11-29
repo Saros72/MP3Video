@@ -54,7 +54,8 @@ fun Context.pill(c1: Int, c2: Int, radiusDp: Int = 12): GradientDrawable =
 fun Context.gradientDrawable(colors: IntArray, radiusDp: Int = 6): GradientDrawable =
     GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT,
-        IntArray(colors.size) { 0xFF000000.toInt() or colors[it] }
+        // jedna barva se zdvojí, GradientDrawable potřebuje aspoň dvě
+        IntArray(maxOf(colors.size, 2)) { 0xFF000000.toInt() or colors[minOf(it, colors.lastIndex)] }
     ).apply { cornerRadius = dp(radiusDp).toFloat() }
 
 fun Context.dotDrawable(rgb: Int): GradientDrawable = GradientDrawable().apply {

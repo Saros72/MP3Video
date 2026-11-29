@@ -12,6 +12,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import java.io.File
 import java.io.InputStream
 
 // Načte obrázek zmenšený na rozumnou velikost
@@ -52,4 +53,19 @@ fun generatedCover(text: String): Bitmap {
     layout.draw(canvas)
     canvas.restore()
     return bmp
+}
+
+// Barevný přechod zleva doprava jako PNG (jedna barva = plná plocha). Stejný přechod je vidět pod kolečky
+// v aplikaci, takže výsledek ve videu odpovídá tomu, co je nastavené.
+fun writeGradientPng(file: File, w: Int, h: Int, colors: IntArray) {
+    val argb = IntArray(colors.size) { 0xFF000000.toInt() or colors[it] }
+    val paint = Paint().apply {
+        color = argb[0]
+        if (argb.size > 1) {
+            shader = LinearGradient(0f, 0f, w.toFloat(), 0f, argb, null, Shader.TileMode.CLAMP)
+        }
+    }
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    Canvas(bmp).drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+    file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
