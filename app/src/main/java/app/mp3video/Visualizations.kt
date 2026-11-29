@@ -7,6 +7,10 @@ import kotlin.math.roundToInt
 
 const val GLOW = 6   // síla záře kolem vizualizace
 
+// Prvních pár desetin sekundy je vidět jen cover. Ffmpeg totiž na samém začátku pustí barevný přechod
+// ještě bez masky, než dorazí první snímek vizualizace. Kdyby pruh pořád blikl, zvyš hodnotu.
+const val VIS_DELAY = 0.25
+
 // Počet barev přechodu, který jde v aplikaci nastavit
 const val MIN_COLORS = 1
 const val MAX_COLORS = 6
@@ -31,7 +35,7 @@ enum class Vis(
     }),
     SPECTRUM(R.string.vis_spectrum, 200, 0, { w, vh ->   // sloupce od spodního okraje přes celou šířku
         "[1:a]showcqt=s=${w}x$vh:r=25:axis=0:sono_h=0:bar_g=4:sono_g=4:endfreq=10000:" +
-            "bar_v='12*(0.8+f/4000)',format=gray[mask]"
+            "bar_v='12*(0.35+f/3500)',format=gray[mask]"   // slabší basy než u Zrcadla
     }),
     MIRROR(R.string.vis_mirror, 220, 0, { w, vh ->
         "[1:a]showcqt=s=${w / 2}x$vh:r=25:axis=0:sono_h=0:bar_g=4:sono_g=4:endfreq=10000:" +
@@ -57,5 +61,5 @@ fun graph(vis: Vis, r: Res): String {
         "[col][mask]alphamerge,split[w1][w2];" +
         "[w1]gblur=sigma=$GLOW[glow];" +
         "[glow][w2]overlay[vis];" +
-        "[bg][vis]overlay=0:H-h-$margin,format=yuv420p[v]"
+        "[bg][vis]overlay=0:H-h-$margin:enable='gte(t,$VIS_DELAY)',format=yuv420p[v]"
 }
