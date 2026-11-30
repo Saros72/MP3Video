@@ -80,4 +80,5 @@
     <string name="cli_running">Běží…</string>
     <string name="notif_channel_run">Renderování</string>
     <string name="notif_channel_done">Dokončeno</string>
+    <string name="render_keep_open">Nechte aplikaci během renderu otevřenou, jinak ho systém může pozastavit.</string>
 </resources>
