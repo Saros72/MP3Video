@@ -53,7 +53,7 @@
     <string name="about_legal">FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg ani se službou YouTube.</string>
 
     <string name="cli_hint">Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\nSoubory aplikace: %1$s/ (audio.mp3, cover.jpg, out.mp4)\nS povoleným přístupem ke všem souborům jde použít libovolná cesta, např. /storage/emulated/0/Download/soubor.mp3</string>
-    <string name="cli_grant_access">Povolit přístup ke všem souborům</string>
+    <string name="cli_grant_access">Vybrat pracovní složku</string>
     <string name="cli_clear">Smazat log</string>
     <string name="cli_done">HOTOVO</string>
     <string name="cli_cancelled">ZRUŠENO</string>
