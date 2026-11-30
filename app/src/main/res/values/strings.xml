@@ -47,7 +47,8 @@
     <string name="invalid_color">Invalid color code: %1$s</string>
 
     <string name="about_title">About</string>
-    <string name="about_description">Creates a video from music (mp3) and an image, optionally with an animated audio visualization, for example for uploading to YouTube. Everything is processed right on your phone.</string>
+    <string name="about_author">Author: Sároš</string>
+    <string name="about_description">Creates a video from music (mp3) and an image, optionally with an animated audio visualization, for example for uploading to YouTube.</string>
     <string name="about_licenses_title">Components and licenses</string>
     <string name="about_ffmpeg">• FFmpeg, LGPL v3 license (ffmpeg.org/legal.html)</string>
     <string name="about_ffmpegkit">• FFmpegKit, community fork dev.ffmpegkit-maintained, LGPL v3 license</string>
