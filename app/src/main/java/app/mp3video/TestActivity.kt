@@ -3,12 +3,10 @@ package app.mp3video
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
+import android.provider.DocumentsContract
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -20,13 +18,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
 import com.arthenica.ffmpegkit.LogCallback
 import com.arthenica.ffmpegkit.ReturnCode
 import com.arthenica.ffmpegkit.StatisticsCallback
 
-// Jednoduchý příkazový řádek ffmpeg: zadáš argumenty (bez slova ffmpeg), třeba -version nebo -h
+// Jednoduchý příkazový řádek FFmpeg s možností vybrat pracovní složku přes systémový SAF picker.
 class TestActivity : ComponentActivity() {
 
     private lateinit var cmd: EditText
@@ -34,11 +33,36 @@ class TestActivity : ComponentActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var runBtn: Button
     private lateinit var cancelBtn: Button
-    private lateinit var accessBtn: Button
+    private lateinit var folderBtn: Button
     private lateinit var clearBtn: Button
-    private var sessionId = -1L
+    private lateinit var folderView: TextView
 
-    // Výstup se sbírá a do okna se přidává po dávkách, aby dlouhé výpisy (-h) nezasekly aplikaci
+    private var sessionId = -1L
+    private var selectedFolderUri: Uri? = null
+
+    private val prefs by lazy {
+        getSharedPreferences("ffmpeg_cli_settings", MODE_PRIVATE)
+    }
+
+    // Systémový výběr pracovní složky. Oprávnění se ukládá i pro další spuštění aplikace.
+    private val folderPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                try {
+                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    contentResolver.takePersistableUriPermission(uri, flags)
+                    selectedFolderUri = uri
+                    prefs.edit().putString("working_folder_uri", uri.toString()).apply()
+                    updateFolderView()
+                    append("Pracovní složka vybrána:\n$uri\n\n")
+                } catch (t: Throwable) {
+                    append("Nepodařilo se uložit oprávnění ke složce:\n${t.message}\n\n")
+                }
+            }
+        }
+
+    // Výstup se sbírá a do okna se přidává po dávkách, aby dlouhé výpisy (-h) nezasekly aplikaci.
     private val pending = StringBuilder()
     private var scheduled = false
     private val handler = Handler(Looper.getMainLooper())
@@ -47,6 +71,8 @@ class TestActivity : ComponentActivity() {
         enableDarkEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
+
+        restoreWorkingFolder()
 
         val pad = dp(16)
         val root = LinearLayout(this).apply {
@@ -62,6 +88,7 @@ class TestActivity : ComponentActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.TEXT)
         })
+
         root.addView(TextView(this).apply {
             text = getString(R.string.cli_hint, cacheDir.absolutePath)
             textSize = 12f
@@ -69,8 +96,18 @@ class TestActivity : ComponentActivity() {
             setTextIsSelectable(true)
         }, rowParams(6))
 
-        accessBtn = appButton(getString(R.string.cli_grant_access), false) { openAccessSettings() }
-        root.addView(accessBtn, rowParams(12))
+        folderBtn = appButton("Vybrat pracovní složku", false) {
+            folderPicker.launch(selectedFolderUri)
+        }
+        root.addView(folderBtn, rowParams(8))
+
+        folderView = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Theme.TEXT_MUTED)
+            setTextIsSelectable(true)
+        }
+        root.addView(folderView, rowParams(8))
+        updateFolderView()
 
         cmd = EditText(this).apply {
             hint = "-version"
@@ -90,7 +127,6 @@ class TestActivity : ComponentActivity() {
         }
         root.addView(cmd, rowParams(12))
 
-        // Menší písmo, aby se do tří tlačítek vedle sebe vešel celý text
         runBtn = appButton(getString(R.string.btn_start), true, 14f) { run() }
         cancelBtn = appButton(getString(R.string.btn_cancel), false, 14f) {
             if (sessionId >= 0) FFmpegKit.cancel(sessionId)
@@ -99,9 +135,10 @@ class TestActivity : ComponentActivity() {
             logView.text = ""
             updateClearButton()
         }
+
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(runBtn, cancelBtn, clearBtn).forEachIndexed { index, b ->
-            buttons.addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+        listOf(runBtn, cancelBtn, clearBtn).forEachIndexed { index, button ->
+            buttons.addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 if (index < 2) rightMargin = dp(8)
             })
         }
@@ -114,33 +151,40 @@ class TestActivity : ComponentActivity() {
             setTextIsSelectable(true)
         }
         scroll = ScrollView(this).apply { addView(logView) }
-        root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) }
+        )
 
         setContentView(root)
         setRunning(false)
         updateClearButton()
     }
 
-    override fun onResume() {
-        super.onResume()
-        accessBtn.visibility = if (hasAllFilesAccess()) View.GONE else View.VISIBLE
-    }
+    private fun restoreWorkingFolder() {
+        val saved = prefs.getString("working_folder_uri", null) ?: return
+        selectedFolderUri = Uri.parse(saved)
 
-    // Bez tohoto oprávnění Android nepustí ffmpeg ke složkám jako Download (od Androidu 11)
-    private fun hasAllFilesAccess() =
-        Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
-
-    private fun openAccessSettings() {
-        try {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-            )
-        } catch (t: Throwable) {
-            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        // Ověříme, že Android stále eviduje trvalé oprávnění.
+        val hasPermission = contentResolver.persistedUriPermissions.any {
+            it.uri == selectedFolderUri && (it.isReadPermission || it.isWritePermission)
+        }
+        if (!hasPermission) {
+            selectedFolderUri = null
+            prefs.edit().remove("working_folder_uri").apply()
         }
     }
 
-    // Smazat log jde použít jen když je co mazat
+    private fun updateFolderView() {
+        val uri = selectedFolderUri
+        folderView.text = if (uri == null) {
+            "Pracovní složka: není vybrána"
+        } else {
+            "Pracovní složka (SAF URI):\n$uri"
+        }
+    }
+
+    // Smazat log jde použít jen když je co mazat.
     private fun updateClearButton() {
         val hasLog = logView.length() > 0
         clearBtn.isEnabled = hasLog
@@ -150,10 +194,12 @@ class TestActivity : ComponentActivity() {
     private fun setRunning(running: Boolean) {
         runBtn.isEnabled = !running
         cancelBtn.isEnabled = running
-        listOf(runBtn, cancelBtn).forEach { it.alpha = if (it.isEnabled) 1f else 0.4f }
+        listOf(runBtn, cancelBtn).forEach {
+            it.alpha = if (it.isEnabled) 1f else 0.4f
+        }
     }
 
-    // Vlákna ffmpegu sem posílají text; do okna se přidává maximálně desetkrát za sekundu
+    // Vlákna FFmpegu sem posílají text; do okna se přidává maximálně desetkrát za sekundu.
     private fun queue(s: String) {
         synchronized(pending) {
             pending.append(s)
@@ -173,7 +219,9 @@ class TestActivity : ComponentActivity() {
 
     private fun append(s: String) {
         logView.append(s)
-        if (logView.length() > 60000) logView.text = logView.text.takeLast(40000)
+        if (logView.length() > 60000) {
+            logView.text = logView.text.takeLast(40000)
+        }
         updateClearButton()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
@@ -181,9 +229,13 @@ class TestActivity : ComponentActivity() {
     private fun run() {
         val command = cmd.text.toString().trim()
         if (command.isEmpty()) return
+
         append("> ffmpeg $command\n\n")
         setRunning(true)
+
         try {
+            // Zatím předáváme příkaz FFmpegKit beze změny.
+            // Výběr složky pouze ukládá SAF oprávnění; nepřevádí automaticky běžné cesty na SAF URI.
             val session = FFmpegKit.executeAsync(
                 command,
                 FFmpegSessionCompleteCallback { s ->
@@ -193,20 +245,25 @@ class TestActivity : ComponentActivity() {
                         setRunning(false)
                         append(
                             when {
-                                ReturnCode.isSuccess(rc) -> "\n" + getString(R.string.cli_done) + "\n\n"
-                                ReturnCode.isCancel(rc) -> "\n" + getString(R.string.cli_cancelled) + "\n\n"
-                                else -> "\n" + getString(R.string.cli_error, rc.toString()) + "\n\n"
+                                ReturnCode.isSuccess(rc) ->
+                                    "\n${getString(R.string.cli_done)}\n\n"
+                                ReturnCode.isCancel(rc) ->
+                                    "\n${getString(R.string.cli_cancelled)}\n\n"
+                                else ->
+                                    "\n${getString(R.string.cli_error, rc.toString())}\n\n"
                             }
                         )
                     }
                 },
                 LogCallback { l -> queue(l.message) },
-                StatisticsCallback { },
+                StatisticsCallback { }
             )
             sessionId = session.sessionId
         } catch (t: Throwable) {
             setRunning(false)
-            append(getString(R.string.cli_exception, t.stackTraceToString().take(1500)) + "\n")
+            append(
+                getString(R.string.cli_exception, t.stackTraceToString().take(1500)) + "\n"
+            )
         }
     }
 }
