@@ -22,7 +22,8 @@ fun showAbout(activity: Activity) {
     }
 
     bold("MP3Video $version")
-    text.append("\n\n")
+    text.append("\n")
+    text.append(activity.getString(R.string.about_author)).append("\n\n")
     text.append(activity.getString(R.string.about_description)).append("\n\n")
     bold(activity.getString(R.string.about_licenses_title))
     text.append("\n")
