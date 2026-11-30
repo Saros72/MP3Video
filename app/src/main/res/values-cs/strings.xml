@@ -44,16 +44,32 @@
     <string name="invalid_color">Neplatný kód barvy: %1$s</string>
 
     <string name="about_title">O aplikaci</string>
-    <string name="about_author">Autor: Sároš</string>
-    <string name="about_description">Vytvoří video z hudby (mp3) a obrázku, volitelně s animovanou vizualizací zvuku, například pro nahrání na YouTube.</string>
+    <string name="about_description">Vytvoří video z hudby (mp3) a obrázku, volitelně s animovanou vizualizací zvuku, například pro nahrání na YouTube. Všechno se počítá přímo v telefonu.</string>
     <string name="about_licenses_title">Použité součásti a licence</string>
     <string name="about_ffmpeg">• FFmpeg, licence LGPL v3 (ffmpeg.org/legal.html)</string>
     <string name="about_ffmpegkit">• FFmpegKit, komunitní fork dev.ffmpegkit-maintained, licence LGPL v3</string>
     <string name="about_other">• Další knihovny uvnitř FFmpegu (např. LAME, Opus, libvpx, OpenH264) mají své vlastní licence.</string>
+    <string name="about_author">Autor: Sároš</string>
     <string name="about_legal">FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg ani se službou YouTube.</string>
-
-    <string name="cli_hint">Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\nSoubory aplikace: %1$s/ (audio.mp3, cover.jpg, out.mp4)\nS povoleným přístupem ke všem souborům jde použít libovolná cesta, např. /storage/emulated/0/Download/soubor.mp3</string>
+    <string name="cli_hint">Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\nCesty se berou z pracovní složky, např. -i vstup.mp3 vystup.wav</string>
     <string name="cli_grant_access">Vybrat pracovní složku</string>
+    <string name="cli_folder_none">Pracovní složka není vybrána.</string>
+    <string name="cli_folder_current">Pracovní složka: %1$s</string>
+    <string name="cli_folder_perm_error">Nepodařilo se uložit oprávnění ke složce: %1$s</string>
+    <string name="cli_folder_unknown">Nepodařilo se určit umístění vybrané složky.</string>
+    <string name="cli_no_folder">Nejdřív vyber pracovní složku.</string>
+    <string name="cli_prepare_error">CHYBA při přípravě cest:\n%1$s</string>
+    <string name="cli_modified_command">Upravený příkaz: %1$s</string>
+    <string name="cli_input_outside">Zadej soubor uvnitř vybrané pracovní složky.</string>
+    <string name="cli_input_missing">Soubor nenalezen v pracovní složce: %1$s</string>
+    <string name="cli_saf_failed">FFmpegKit nedokázal otevřít soubor: %1$s</string>
+    <string name="cli_output_invalid">Neplatná cesta výstupního souboru: %1$s</string>
+    <string name="cli_output_dir_missing">Výstupní podsložka nebyla nalezena: %1$s</string>
+    <string name="cli_output_not_dir">Cílové umístění není složka: %1$s</string>
+    <string name="cli_output_empty">Výstupní soubor nevznikl nebo je prázdný.</string>
+    <string name="cli_create_failed">Androidu se nepodařilo vytvořit soubor: %1$s</string>
+    <string name="cli_saved">Uloženo: %1$s</string>
+    <string name="cli_save_error">Chyba ukládání: %1$s</string>
     <string name="cli_clear">Smazat log</string>
     <string name="cli_done">HOTOVO</string>
     <string name="cli_cancelled">ZRUŠENO</string>
