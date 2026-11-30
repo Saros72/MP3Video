@@ -78,4 +78,9 @@
     <string name="cli_cancelled">CANCELLED</string>
     <string name="cli_error">ERROR (code %1$s)</string>
     <string name="cli_exception">ERROR: %1$s</string>
+
+    <string name="job_busy">Another job is already running.</string>
+    <string name="cli_running">Running…</string>
+    <string name="notif_channel_run">Rendering</string>
+    <string name="notif_channel_done">Finished</string>
 </resources>
