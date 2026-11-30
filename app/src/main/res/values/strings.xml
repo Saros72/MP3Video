@@ -47,16 +47,32 @@
     <string name="invalid_color">Invalid color code: %1$s</string>
 
     <string name="about_title">About</string>
-    <string name="about_author">Author: Sároš</string>
-    <string name="about_description">Creates a video from music (mp3) and an image, optionally with an animated audio visualization, for example for uploading to YouTube.</string>
+    <string name="about_description">Creates a video from music (mp3) and an image, optionally with an animated audio visualization, for example for uploading to YouTube. Everything is processed right on your phone.</string>
     <string name="about_licenses_title">Components and licenses</string>
     <string name="about_ffmpeg">• FFmpeg, LGPL v3 license (ffmpeg.org/legal.html)</string>
     <string name="about_ffmpegkit">• FFmpegKit, community fork dev.ffmpegkit-maintained, LGPL v3 license</string>
     <string name="about_other">• Other libraries inside FFmpeg (e.g. LAME, Opus, libvpx, OpenH264) have their own licenses.</string>
+    <string name="about_author">Author: Sároš</string>
     <string name="about_legal">FFmpeg is a trademark of Fabrice Bellard. This app is not affiliated with the FFmpeg project or with YouTube.</string>
-
-    <string name="cli_hint">Enter arguments without the word ffmpeg, e.g. -version or -h.\nApp files: %1$s/ (audio.mp3, cover.jpg, out.mp4)\nWith all-files access you can use any path, e.g. /storage/emulated/0/Download/file.mp3</string>
+    <string name="cli_hint">Enter arguments without the word ffmpeg, e.g. -version or -h.\nPaths are taken from the working folder, e.g. -i input.mp3 output.wav</string>
     <string name="cli_grant_access">Choose working folder</string>
+    <string name="cli_folder_none">No working folder selected.</string>
+    <string name="cli_folder_current">Working folder: %1$s</string>
+    <string name="cli_folder_perm_error">Could not keep access to the folder: %1$s</string>
+    <string name="cli_folder_unknown">Could not determine the location of the selected folder.</string>
+    <string name="cli_no_folder">Choose a working folder first.</string>
+    <string name="cli_prepare_error">ERROR while preparing paths:\n%1$s</string>
+    <string name="cli_modified_command">Modified command: %1$s</string>
+    <string name="cli_input_outside">Enter a file inside the selected working folder.</string>
+    <string name="cli_input_missing">File not found in the working folder: %1$s</string>
+    <string name="cli_saf_failed">FFmpegKit could not open the file: %1$s</string>
+    <string name="cli_output_invalid">Invalid output file path: %1$s</string>
+    <string name="cli_output_dir_missing">Output subfolder not found: %1$s</string>
+    <string name="cli_output_not_dir">The target location is not a folder: %1$s</string>
+    <string name="cli_output_empty">The output file was not created or is empty.</string>
+    <string name="cli_create_failed">Android could not create the file: %1$s</string>
+    <string name="cli_saved">Saved: %1$s</string>
+    <string name="cli_save_error">Save error: %1$s</string>
     <string name="cli_clear">Clear log</string>
     <string name="cli_done">DONE</string>
     <string name="cli_cancelled">CANCELLED</string>
