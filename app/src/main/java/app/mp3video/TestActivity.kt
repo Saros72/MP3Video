@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -20,6 +21,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
 import com.arthenica.ffmpegkit.LogCallback
 import com.arthenica.ffmpegkit.ReturnCode
@@ -226,16 +228,143 @@ class TestActivity : ComponentActivity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private fun run() {
-        val command = cmd.text.toString().trim()
-        if (command.isEmpty()) return
+    /*
+     * Převede cesty v argumentech -i na SAF parametry FFmpegKitu.
+     * První testovací verze podporuje interní úložiště a vstupní soubory
+     * uvnitř vybrané pracovní složky. Ostatní argumenty zůstávají beze změny.
+     */
+    private fun convertInputPaths(command: String): String {
+        val treeUri = selectedFolderUri ?: return command
+        val treeDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val separator = treeDocumentId.indexOf(':')
+        if (separator <= 0) {
+            throw IllegalStateException("Nepodařilo se určit umístění vybrané SAF složky.")
+        }
 
-        append("> ffmpeg $command\n\n")
+        val volume = treeDocumentId.substring(0, separator)
+        if (volume != "primary") {
+            throw IllegalStateException(
+                "Automatický převod je zatím podporován pouze pro interní úložiště telefonu."
+            )
+        }
+
+        val relativeRoot = treeDocumentId.substring(separator + 1).trim('/')
+        val rootPath = Environment.getExternalStorageDirectory().absolutePath +
+            if (relativeRoot.isEmpty()) "" else "/$relativeRoot"
+
+        val inputPattern = Regex("""(?i)(-i\s+)("[^"]+"|[^\s]+)""")
+        return inputPattern.replace(command) { match ->
+            val rawArgument = match.groupValues[2]
+            val path = rawArgument.removeSurrounding("\"").removeSurrounding("'")
+            if (!path.startsWith("/")) {
+                match.value
+            } else {
+                val normalizedPath = path.trimEnd('/')
+                val prefix = rootPath.trimEnd('/') + "/"
+                if (!normalizedPath.startsWith(prefix)) {
+                    match.value
+                } else {
+                    val relativePath = normalizedPath.removePrefix(prefix)
+                    val documentUri = findDocumentUri(treeUri, treeDocumentId, relativePath)
+                        ?: throw IllegalArgumentException(
+                            "Soubor nebyl nalezen ve vybrané pracovní složce: $path"
+                        )
+                    val safParameter = FFmpegKitConfig.getSafParameterForRead(
+                        applicationContext,
+                        documentUri
+                    )
+                    if (safParameter.isNullOrBlank()) {
+                        throw IllegalStateException(
+                            "FFmpegKit nedokázal vytvořit SAF adresu pro soubor: $path"
+                        )
+                    }
+                    match.groupValues[1] + "\"$safParameter\""
+                }
+            }
+        }
+    }
+
+    // Projde podsložky vybraného SAF stromu a vrátí URI požadovaného souboru.
+    private fun findDocumentUri(
+        treeUri: Uri,
+        rootDocumentId: String,
+        relativePath: String
+    ): Uri? {
+        val parts = relativePath.split('/').filter { it.isNotEmpty() }
+        if (parts.isEmpty() || parts.any { it == "." || it == ".." }) return null
+
+        var parentDocumentId = rootDocumentId
+        var foundUri: Uri? = null
+
+        for ((index, part) in parts.withIndex()) {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                treeUri,
+                parentDocumentId
+            )
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+
+            var nextDocumentId: String? = null
+            var nextMimeType: String? = null
+
+            contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID
+                )
+                val nameColumn = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                )
+                val mimeColumn = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                )
+
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameColumn) == part) {
+                        nextDocumentId = cursor.getString(idColumn)
+                        nextMimeType = cursor.getString(mimeColumn)
+                        break
+                    }
+                }
+            }
+
+            val documentId = nextDocumentId ?: return null
+            if (index < parts.lastIndex &&
+                nextMimeType != DocumentsContract.Document.MIME_TYPE_DIR
+            ) {
+                return null
+            }
+
+            parentDocumentId = documentId
+            foundUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+        }
+
+        return foundUri
+    }
+
+    private fun run() {
+        val rawCommand = cmd.text.toString().trim()
+        if (rawCommand.isEmpty()) return
+
         setRunning(true)
 
+        val command = try {
+            convertInputPaths(rawCommand)
+        } catch (t: Throwable) {
+            setRunning(false)
+            append("CHYBA při přípravě SAF cesty:\n${t.message}\n\n")
+            return
+        }
+
+        append("> ffmpeg $rawCommand\n")
+        if (command != rawCommand) {
+            append("SAF příkaz: $command\n")
+        }
+        append("\n")
+
         try {
-            // Zatím předáváme příkaz FFmpegKit beze změny.
-            // Výběr složky pouze ukládá SAF oprávnění; nepřevádí automaticky běžné cesty na SAF URI.
             val session = FFmpegKit.executeAsync(
                 command,
                 FFmpegSessionCompleteCallback { s ->
