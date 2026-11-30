@@ -76,7 +76,10 @@ class AppDialog(private val activity: Activity) {
             card.addView(scroll, ctx.rowParams(12))
         }
 
-        content?.let { v -> card.addView(v, ctx.rowParams(12)) }
+        content?.let { v ->
+            val maxHeight = (ctx.resources.displayMetrics.heightPixels * 0.6).toInt()
+            card.addView(MaxHeightScrollView(ctx, maxHeight).apply { addView(v) }, ctx.rowParams(12))
+        }
 
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL

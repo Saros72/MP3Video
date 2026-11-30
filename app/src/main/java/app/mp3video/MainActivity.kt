@@ -287,7 +287,7 @@ class MainActivity : ComponentActivity() {
         colors.forEachIndexed { i, rgb ->
             val dot = View(this)
             dot.background = dotDrawable(rgb)
-            dot.setOnClickListener { showColorPicker(this) { picked -> setColor(i, picked) } }
+            dot.setOnClickListener { showColorPicker(this, colors[i]) { picked -> setColor(i, picked) } }
             dots += dot
             controls += dot
             dotRow.addView(dot, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(8) })

@@ -2,7 +2,10 @@ package app.mp3video
 
 import android.app.Activity
 import android.graphics.Color
+import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -11,41 +14,24 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
-// Paleta nabízených barev (RGB)
-val PALETTE = intArrayOf(
-    0xFF3DDB, 0xFF1E56, 0xFF4D4D, 0xFF7A00, 0xFFB000, 0xFFE600,
-    0xB6FF00, 0x39FF14, 0x00FF9C, 0x00E5FF, 0x00B8FF, 0x3B6CFF,
-    0x5A3BFF, 0x9B30FF, 0xC13BFF, 0xFF69B4, 0xFF9AA2, 0x7DF9FF,
-    0xFFFFFF, 0xD9D9D9, 0xA0A0A0, 0xFFD700, 0xFF6F00, 0x2EE6A6,
-)
+// "#RRGGBB" nebo "RRGGBB" na číslo, jinak null
+private fun parseHex(raw: String): Int? {
+    val t = raw.trim().removePrefix("#")
+    if (t.length != 6) return null
+    return t.toIntOrNull(16)
+}
 
-// Výběr barvy: paleta a možnost zadat vlastní hex kód
-fun showColorPicker(activity: Activity, onPick: (Int) -> Unit) {
+// Výběr barvy: čtverec sytosti a jasu, pruh odstínu a pole s hex kódem. Vše je navzájem propojené.
+fun showColorPicker(activity: Activity, initial: Int, onPick: (Int) -> Unit) {
     val ctx = activity
-    var dialog: AppDialog? = null
+    val hsv = FloatArray(3)
+    Color.colorToHSV(0xFF000000.toInt() or (initial and 0xFFFFFF), hsv)
 
-    val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-    PALETTE.toList().chunked(6).forEach { rowColors ->
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        rowColors.forEach { rgb ->
-            val swatch = View(ctx)
-            swatch.background = ctx.dotDrawable(rgb)
-            swatch.setOnClickListener {
-                onPick(rgb)
-                dialog?.dismiss()
-            }
-            row.addView(swatch, LinearLayout.LayoutParams(ctx.dp(40), ctx.dp(40)).apply {
-                setMargins(ctx.dp(4), ctx.dp(4), ctx.dp(4), ctx.dp(4))
-            })
-        }
-        box.addView(row)
-    }
-
+    val satVal = SatValView(ctx)
+    val hueBar = HueBarView(ctx)
+    val preview = View(ctx)
     val hex = EditText(ctx).apply {
-        hint = ctx.getString(R.string.custom_color_hint)
+        hint = "#RRGGBB"
         textSize = 15f
         setSingleLine()
         setTextColor(Theme.TEXT)
@@ -53,29 +39,85 @@ fun showColorPicker(activity: Activity, onPick: (Int) -> Unit) {
         background = ctx.box(Theme.BG, Theme.STROKE, 10)
         setPadding(ctx.dp(12), ctx.dp(10), ctx.dp(12), ctx.dp(10))
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        filters = arrayOf(InputFilter.LengthFilter(7))
     }
     val error = TextView(ctx).apply {
         textSize = 12f
         setTextColor(Theme.ERROR)
         visibility = View.GONE
     }
-    box.addView(hex, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.dp(12) })
+    var updatingHex = false
+
+    // Po změně z čtverce nebo pruhu se přepíše náhled a hex kód
+    fun applyHsv(updateHexText: Boolean) {
+        val rgb = Color.HSVToColor(hsv) and 0xFFFFFF
+        preview.background = ctx.dotDrawable(rgb)
+        if (updateHexText) {
+            updatingHex = true
+            hex.setText(String.format("#%06X", rgb))
+            updatingHex = false
+        }
+        error.visibility = View.GONE
+    }
+
+    satVal.onChange = { s, v ->
+        hsv[1] = s
+        hsv[2] = v
+        applyHsv(true)
+    }
+    hueBar.onChange = { h ->
+        hsv[0] = h
+        satVal.updateHue(h)
+        applyHsv(true)
+    }
+    // Ruční zadání hex kódu přepne čtverec i pruh, jakmile je kód úplný
+    hex.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+
+        override fun afterTextChanged(s: Editable?) {
+            if (updatingHex) return
+            val rgb = parseHex(s?.toString() ?: "") ?: return
+            Color.colorToHSV(0xFF000000.toInt() or rgb, hsv)
+            satVal.updateHue(hsv[0])
+            satVal.updateSatValue(hsv[1], hsv[2])
+            hueBar.updateHue(hsv[0])
+            applyHsv(false)
+        }
+    })
+
+    satVal.updateHue(hsv[0])
+    satVal.updateSatValue(hsv[1], hsv[2])
+    hueBar.updateHue(hsv[0])
+    applyHsv(true)
+
+    val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    box.addView(satVal, LinearLayout.LayoutParams(MATCH_PARENT, ctx.dp(200)))
+    box.addView(hueBar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.dp(28)).apply { topMargin = ctx.dp(14) })
+    val hexRow = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    hexRow.addView(preview, LinearLayout.LayoutParams(ctx.dp(40), ctx.dp(40)).apply { rightMargin = ctx.dp(12) })
+    hexRow.addView(hex, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    box.addView(hexRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.dp(14) })
     box.addView(error)
 
-    dialog = AppDialog(activity)
+    AppDialog(activity)
         .title(ctx.getString(R.string.pick_color))
         .content(box)
         .negative(ctx.getString(R.string.cancel))
-        .positive(ctx.getString(R.string.use_hex)) {
-            val raw = hex.text.toString().trim().let { if (it.startsWith("#")) it else "#$it" }
-            try {
-                onPick(Color.parseColor(raw) and 0xFFFFFF)
-                true
-            } catch (e: IllegalArgumentException) {
-                error.text = ctx.getString(R.string.invalid_color, raw)
+        .positive(ctx.getString(R.string.use_color)) {
+            val parsed = parseHex(hex.text.toString())
+            if (parsed == null) {
+                error.text = ctx.getString(R.string.invalid_color, hex.text.toString())
                 error.visibility = View.VISIBLE
                 false
+            } else {
+                onPick(parsed and 0xFFFFFF)
+                true
             }
         }
-    dialog?.show()
+        .show()
 }
