@@ -97,7 +97,7 @@ class TestActivity : ComponentActivity() {
             setTextIsSelectable(true)
         }, rowParams(6))
 
-        folderBtn = appButton("Vybrat pracovní složku", false) {
+        folderBtn = appButton(getString(R.string.cli_grant_access), false) {
             folderPicker.launch(selectedFolderUri)
         }
         root.addView(folderBtn, rowParams(8))
