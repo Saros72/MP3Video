@@ -38,10 +38,9 @@
     <string name="last_crash">Poslední pád aplikace:\n%1$s</string>
 
     <string name="pick_color">Vyber barvu</string>
-    <string name="use_hex">Použít hex</string>
+    <string name="use_color">Použít</string>
     <string name="cancel">Zrušit</string>
     <string name="close">Zavřít</string>
-    <string name="custom_color_hint">Vlastní barva, např. #FF8800</string>
     <string name="invalid_color">Neplatný kód barvy: %1$s</string>
 
     <string name="about_title">O aplikaci</string>
