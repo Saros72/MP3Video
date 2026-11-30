@@ -58,9 +58,8 @@ class TestActivity : ComponentActivity() {
                     selectedFolderUri = uri
                     prefs.edit().putString("working_folder_uri", uri.toString()).apply()
                     updateFolderView()
-                    append("Pracovní složka vybrána:\n$uri\n\n")
                 } catch (t: Throwable) {
-                    append("Nepodařilo se uložit oprávnění ke složce:\n${t.message}\n\n")
+                    append(getString(R.string.cli_folder_perm_error, t.message ?: "") + "\n\n")
                 }
             }
         }
@@ -92,7 +91,7 @@ class TestActivity : ComponentActivity() {
         })
 
         root.addView(TextView(this).apply {
-            text = getString(R.string.cli_hint, cacheDir.absolutePath)
+            text = getString(R.string.cli_hint)
             textSize = 12f
             setTextColor(Theme.TEXT_MUTED)
             setTextIsSelectable(true)
@@ -179,9 +178,14 @@ class TestActivity : ComponentActivity() {
     private fun updateFolderView() {
         val uri = selectedFolderUri
         folderView.text = if (uri == null) {
-            "Pracovní složka: není vybrána"
+            getString(R.string.cli_folder_none)
         } else {
-            "Pracovní složka (SAF URI):\n$uri"
+            val path = try {
+                folderPath(uri)
+            } catch (_: Throwable) {
+                null
+            } ?: uri.lastPathSegment ?: ""
+            getString(R.string.cli_folder_current, path)
         }
     }
 
@@ -234,26 +238,27 @@ class TestActivity : ComponentActivity() {
         val rootPath: String
     )
 
+    // Skutečná cesta vybrané složky, např. /storage/emulated/0/Download/mp4
+    private fun folderPath(treeUri: Uri): String? {
+        val id = DocumentsContract.getTreeDocumentId(treeUri)
+        val separator = id.indexOf(':')
+        if (separator <= 0) return null
+
+        val volume = id.substring(0, separator)
+        val relative = id.substring(separator + 1).trim('/')
+        val base = if (volume == "primary") {
+            Environment.getExternalStorageDirectory().absolutePath
+        } else {
+            "/storage/$volume"
+        }
+        return if (relative.isEmpty()) base else "$base/$relative"
+    }
+
     private fun getWorkingTree(): WorkingTree? {
         val treeUri = selectedFolderUri ?: return null
-        val rootDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
-        val separator = rootDocumentId.indexOf(':')
-        if (separator <= 0) {
-            throw IllegalStateException("Nepodařilo se určit umístění vybrané SAF složky.")
-        }
-
-        val volume = rootDocumentId.substring(0, separator)
-        if (volume != "primary") {
-            throw IllegalStateException(
-                "Automatický převod je zatím podporován pouze pro interní úložiště telefonu."
-            )
-        }
-
-        val relativeRoot = rootDocumentId.substring(separator + 1).trim('/')
-        val rootPath = Environment.getExternalStorageDirectory().absolutePath +
-            if (relativeRoot.isEmpty()) "" else "/$relativeRoot"
-
-        return WorkingTree(treeUri, rootDocumentId, rootPath)
+        val rootPath = folderPath(treeUri)
+            ?: throw IllegalStateException(getString(R.string.cli_folder_unknown))
+        return WorkingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri), rootPath)
     }
 
     private fun toRelativePath(path: String, rootPath: String): String? {
@@ -292,9 +297,7 @@ class TestActivity : ComponentActivity() {
                     ?: return@replace match.value
 
                 if (relativePath.isEmpty()) {
-                    throw IllegalArgumentException(
-                        "Zadej soubor uvnitř vybrané pracovní složky."
-                    )
+                    throw IllegalArgumentException(getString(R.string.cli_input_outside))
                 }
 
                 val documentUri = findDocumentUri(
@@ -302,7 +305,7 @@ class TestActivity : ComponentActivity() {
                     tree.rootDocumentId,
                     relativePath
                 ) ?: throw IllegalArgumentException(
-                    "Soubor nebyl nalezen v pracovní složce: $path"
+                    getString(R.string.cli_input_missing, path)
                 )
 
                 val safParameter = FFmpegKitConfig.getSafParameterForRead(
@@ -310,9 +313,7 @@ class TestActivity : ComponentActivity() {
                     documentUri
                 )
                 if (safParameter.isNullOrBlank()) {
-                    throw IllegalStateException(
-                        "FFmpegKit nedokázal vytvořit SAF adresu pro soubor: $path"
-                    )
+                    throw IllegalStateException(getString(R.string.cli_saf_failed, path))
                 }
 
                 match.groupValues[1] + "\"$safParameter\""
@@ -352,7 +353,7 @@ class TestActivity : ComponentActivity() {
 
         val parts = relativePath.split('/').filter { it.isNotEmpty() }
         if (parts.isEmpty() || parts.any { it == "." || it == ".." }) {
-            throw IllegalArgumentException("Neplatná cesta výstupního souboru: $outputPath")
+            throw IllegalArgumentException(getString(R.string.cli_output_invalid, outputPath))
         }
 
         val fileName = parts.last()
@@ -363,12 +364,12 @@ class TestActivity : ComponentActivity() {
         } else {
             findDocumentUri(tree.treeUri, tree.rootDocumentId, parentRelativePath)
                 ?: throw IllegalArgumentException(
-                    "Výstupní podsložka nebyla nalezena: $parentRelativePath"
+                    getString(R.string.cli_output_dir_missing, parentRelativePath)
                 )
         }
 
         if (!isDirectory(parentUri)) {
-            throw IllegalArgumentException("Cílové umístění není složka: $parentRelativePath")
+            throw IllegalArgumentException(getString(R.string.cli_output_not_dir, parentRelativePath))
         }
 
         // Přípona zůstává, podle ní ffmpeg vybere formát
@@ -383,7 +384,7 @@ class TestActivity : ComponentActivity() {
     // Zkopíruje hotový soubor z mezipaměti do pracovní složky a vrátí výsledný název
     private fun saveToWorkingFolder(out: PendingOutput): String {
         if (!out.temp.exists() || out.temp.length() == 0L) {
-            throw IllegalStateException("Výstupní soubor nevznikl nebo je prázdný.")
+            throw IllegalStateException(getString(R.string.cli_output_empty))
         }
         val name = findAvailableFileName(out.parentUri, out.fileName)
         val uri = DocumentsContract.createDocument(
@@ -391,7 +392,7 @@ class TestActivity : ComponentActivity() {
             out.parentUri,
             getMimeType(name),
             name
-        ) ?: throw IllegalStateException("Androidu se nepodařilo vytvořit soubor: $name")
+        ) ?: throw IllegalStateException(getString(R.string.cli_create_failed, name))
 
         try {
             contentResolver.openOutputStream(uri, "wt")!!.use { target ->
@@ -424,7 +425,7 @@ class TestActivity : ComponentActivity() {
         val existingNames = mutableSetOf<String>()
         val parentDocumentId = DocumentsContract.getDocumentId(parentUri)
         val treeUri = selectedFolderUri
-            ?: throw IllegalStateException("Není vybrána pracovní složka.")
+            ?: throw IllegalStateException(getString(R.string.cli_no_folder))
 
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             treeUri,
@@ -535,18 +536,15 @@ class TestActivity : ComponentActivity() {
             outputConverted
         } catch (t: Throwable) {
             setRunning(false)
-            append("CHYBA při přípravě cest:\n${t.message}\n\n")
+            append(getString(R.string.cli_prepare_error, t.message ?: "") + "\n\n")
             return
         }
 
         append("> ffmpeg $rawCommand\n")
         if (command != rawCommand) {
-            append("Upravený příkaz: $command\n")
+            append(getString(R.string.cli_modified_command, command) + "\n")
         }
         val out = pending
-        if (out != null) {
-            append("Výstup: ${out.fileName} (po dokončení se zkopíruje do pracovní složky)\n")
-        }
         append("\n")
 
         try {
@@ -567,10 +565,11 @@ class TestActivity : ComponentActivity() {
 
                     val message = when {
                         saveError != null ->
-                            "\nChyba ukládání do pracovní složky: $saveError\n\n"
+                            "\n" + getString(R.string.cli_save_error, saveError) + "\n\n"
                         ReturnCode.isSuccess(rc) ->
                             "\n${getString(R.string.cli_done)}" +
-                                (if (savedName != null) " – uloženo: $savedName" else "") + "\n\n"
+                                (if (savedName != null) " – " +
+                                    getString(R.string.cli_saved, savedName) else "") + "\n\n"
                         ReturnCode.isCancel(rc) ->
                             "\n${getString(R.string.cli_cancelled)}\n\n"
                         else ->
