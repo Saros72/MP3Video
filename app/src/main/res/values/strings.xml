@@ -56,7 +56,7 @@
     <string name="about_legal">FFmpeg is a trademark of Fabrice Bellard. This app is not affiliated with the FFmpeg project or with YouTube.</string>
 
     <string name="cli_hint">Enter arguments without the word ffmpeg, e.g. -version or -h.\nApp files: %1$s/ (audio.mp3, cover.jpg, out.mp4)\nWith all-files access you can use any path, e.g. /storage/emulated/0/Download/file.mp3</string>
-    <string name="cli_grant_access">Allow access to all files</string>
+    <string name="cli_grant_access">Choose working folder</string>
     <string name="cli_clear">Clear log</string>
     <string name="cli_done">DONE</string>
     <string name="cli_cancelled">CANCELLED</string>
