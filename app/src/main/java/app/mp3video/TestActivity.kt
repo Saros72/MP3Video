@@ -21,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
@@ -224,6 +225,9 @@ class TestActivity : ComponentActivity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    // Výstup se renderuje do mezipaměti aplikace a po úspěšném dokončení se zkopíruje do pracovní složky
+    private class PendingOutput(val temp: File, val parentUri: Uri, val fileName: String)
+
     private data class WorkingTree(
         val treeUri: Uri,
         val rootDocumentId: String,
@@ -273,7 +277,7 @@ class TestActivity : ComponentActivity() {
      */
     private fun convertInputPaths(command: String): String {
         val tree = getWorkingTree() ?: return command
-        val inputPattern = Regex("""(?i)(-i\s+)("[^"]+"|'[^']+'|[^\s]+)""")
+        val inputPattern = Regex("""(?i)(?<!\S)(-i\s+)("[^"]+"|'[^']+'|[^\s]+)""")
 
         return inputPattern.replace(command) { match ->
             val rawArgument = match.groupValues[2]
@@ -317,11 +321,12 @@ class TestActivity : ComponentActivity() {
     }
 
     /*
-     * Výstupní soubor vytvoříme přes SAF. Pokud název už existuje,
-     * zvolíme další volný název: video.mp4, video (1).mp4, video (2).mp4...
-     * Původní soubor se nikdy nepřepisuje, ani když příkaz obsahuje -y.
+     * Výstup se renderuje do mezipaměti aplikace, kde ffmpeg může soubor po dokončení znovu číst a přepisovat
+     * (to potřebuje MP4 s -movflags +faststart), a po úspěšném dokončení se zkopíruje do pracovní složky.
+     * Pokud název už existuje, použije se další volný: video.mp4, video (1).mp4, ...
+     * Původní soubory se nikdy nepřepisují, ani když příkaz obsahuje -y.
      */
-    private fun convertOutputPath(command: String): Pair<String, Uri?> {
+    private fun convertOutputPath(command: String): Pair<String, PendingOutput?> {
         val tree = getWorkingTree() ?: return command to null
 
         // Ve FFmpegu bývá výstup poslední argument příkazu.
@@ -331,9 +336,13 @@ class TestActivity : ComponentActivity() {
         val rawArgument = match.groupValues[2]
         val outputPath = rawArgument.removeSurrounding("\"").removeSurrounding("'")
 
-        // Speciální výstupy a již převedené SAF adresy necháme beze změny.
-        if (outputPath == "-" || outputPath.contains("://") ||
-            outputPath.startsWith("pipe:") || outputPath.startsWith("saf:")
+        // Volby (např. -encoders), speciální výstupy a už převedené adresy necháme beze změny.
+        // Výstup musí mít příponu a příkaz musí obsahovat vstup (-i).
+        val hasExtension = Regex("""\.[A-Za-z0-9]{2,5}$""").containsMatchIn(outputPath)
+        val hasInput = Regex("""(?<!\S)-i\s""").containsMatchIn(command)
+        if (outputPath.startsWith("-") || outputPath.contains("://") ||
+            outputPath.startsWith("pipe:") || outputPath.startsWith("saf:") ||
+            outputPath.contains("%") || !hasExtension || !hasInput
         ) {
             return command to null
         }
@@ -362,39 +371,40 @@ class TestActivity : ComponentActivity() {
             throw IllegalArgumentException("Cílové umístění není složka: $parentRelativePath")
         }
 
-        val uniqueName = findAvailableFileName(parentUri, fileName)
-        val mimeType = getMimeType(uniqueName)
+        // Přípona zůstává, podle ní ffmpeg vybere formát
+        val temp = File(cacheDir, "cli_out." + fileName.substringAfterLast('.'))
+        temp.delete()
 
-        val outputUri = DocumentsContract.createDocument(
+        val replacement = match.groupValues[1] + "\"${temp.absolutePath}\""
+        val convertedCommand = command.replaceRange(match.range, replacement)
+        return convertedCommand to PendingOutput(temp, parentUri, fileName)
+    }
+
+    // Zkopíruje hotový soubor z mezipaměti do pracovní složky a vrátí výsledný název
+    private fun saveToWorkingFolder(out: PendingOutput): String {
+        if (!out.temp.exists() || out.temp.length() == 0L) {
+            throw IllegalStateException("Výstupní soubor nevznikl nebo je prázdný.")
+        }
+        val name = findAvailableFileName(out.parentUri, out.fileName)
+        val uri = DocumentsContract.createDocument(
             contentResolver,
-            parentUri,
-            mimeType,
-            uniqueName
-        ) ?: throw IllegalStateException(
-            "Androidu se nepodařilo vytvořit výstupní soubor: $uniqueName"
-        )
+            out.parentUri,
+            getMimeType(name),
+            name
+        ) ?: throw IllegalStateException("Androidu se nepodařilo vytvořit soubor: $name")
 
         try {
-            val safParameter = FFmpegKitConfig.getSafParameterForWrite(
-                applicationContext,
-                outputUri
-            )
-            if (safParameter.isNullOrBlank()) {
-                throw IllegalStateException(
-                    "FFmpegKit nedokázal vytvořit SAF adresu pro zápis: $uniqueName"
-                )
+            contentResolver.openOutputStream(uri, "wt")!!.use { target ->
+                out.temp.inputStream().use { it.copyTo(target) }
             }
-
-            val replacement = match.groupValues[1] + "\"$safParameter\""
-            val convertedCommand = command.replaceRange(match.range, replacement)
-            return convertedCommand to outputUri
         } catch (t: Throwable) {
             try {
-                DocumentsContract.deleteDocument(contentResolver, outputUri)
+                DocumentsContract.deleteDocument(contentResolver, uri)
             } catch (_: Throwable) {
             }
             throw t
         }
+        return name
     }
 
     private fun isDirectory(documentUri: Uri): Boolean {
@@ -517,54 +527,59 @@ class TestActivity : ComponentActivity() {
 
         setRunning(true)
 
-        var outputUri: Uri? = null
+        var pending: PendingOutput? = null
         val command = try {
             val inputConverted = convertInputPaths(rawCommand)
-            val (outputConverted, createdUri) = convertOutputPath(inputConverted)
-            outputUri = createdUri
+            val (outputConverted, created) = convertOutputPath(inputConverted)
+            pending = created
             outputConverted
         } catch (t: Throwable) {
             setRunning(false)
-            append("CHYBA při přípravě SAF cesty:\n${t.message}\n\n")
+            append("CHYBA při přípravě cest:\n${t.message}\n\n")
             return
         }
 
         append("> ffmpeg $rawCommand\n")
         if (command != rawCommand) {
-            append("SAF příkaz: $command\n")
+            append("Upravený příkaz: $command\n")
         }
-        if (outputUri != null) {
-            val outputName = queryDisplayName(outputUri!!)
-            append("Výstupní soubor: $outputName (původní soubory zůstávají zachovány)\n")
+        val out = pending
+        if (out != null) {
+            append("Výstup: ${out.fileName} (po dokončení se zkopíruje do pracovní složky)\n")
         }
         append("\n")
-
-        val createdOutputUri = outputUri
 
         try {
             val session = FFmpegKit.executeAsync(
                 command,
                 FFmpegSessionCompleteCallback { s ->
                     val rc = s.returnCode
-                    if (!ReturnCode.isSuccess(rc) && createdOutputUri != null) {
+                    var savedName: String? = null
+                    var saveError: String? = null
+                    if (ReturnCode.isSuccess(rc) && out != null) {
                         try {
-                            DocumentsContract.deleteDocument(contentResolver, createdOutputUri)
-                        } catch (_: Throwable) {
+                            savedName = saveToWorkingFolder(out)
+                        } catch (t: Throwable) {
+                            saveError = t.message ?: t.toString()
                         }
+                    }
+                    out?.temp?.delete()
+
+                    val message = when {
+                        saveError != null ->
+                            "\nChyba ukládání do pracovní složky: $saveError\n\n"
+                        ReturnCode.isSuccess(rc) ->
+                            "\n${getString(R.string.cli_done)}" +
+                                (if (savedName != null) " – uloženo: $savedName" else "") + "\n\n"
+                        ReturnCode.isCancel(rc) ->
+                            "\n${getString(R.string.cli_cancelled)}\n\n"
+                        else ->
+                            "\n${getString(R.string.cli_error, rc.toString())}\n\n"
                     }
                     runOnUiThread {
                         flush()
                         setRunning(false)
-                        append(
-                            when {
-                                ReturnCode.isSuccess(rc) ->
-                                    "\n${getString(R.string.cli_done)}\n\n"
-                                ReturnCode.isCancel(rc) ->
-                                    "\n${getString(R.string.cli_cancelled)}\n\n"
-                                else ->
-                                    "\n${getString(R.string.cli_error, rc.toString())}\n\n"
-                            }
-                        )
+                        append(message)
                     }
                 },
                 LogCallback { l -> queue(l.message) },
@@ -572,30 +587,11 @@ class TestActivity : ComponentActivity() {
             )
             sessionId = session.sessionId
         } catch (t: Throwable) {
-            if (createdOutputUri != null) {
-                try {
-                    DocumentsContract.deleteDocument(contentResolver, createdOutputUri)
-                } catch (_: Throwable) {
-                }
-            }
+            out?.temp?.delete()
             setRunning(false)
             append(
                 getString(R.string.cli_exception, t.stackTraceToString().take(1500)) + "\n"
             )
         }
-    }
-
-    private fun queryDisplayName(uri: Uri): String {
-        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                return cursor.getString(
-                    cursor.getColumnIndexOrThrow(
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                    )
-                )
-            }
-        }
-        return uri.lastPathSegment ?: "výstupní soubor"
     }
 }
