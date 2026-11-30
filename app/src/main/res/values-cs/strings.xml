@@ -75,4 +75,9 @@
     <string name="cli_cancelled">ZRUŠENO</string>
     <string name="cli_error">CHYBA (kód %1$s)</string>
     <string name="cli_exception">CHYBA: %1$s</string>
+
+    <string name="job_busy">Už běží jiná úloha.</string>
+    <string name="cli_running">Běží…</string>
+    <string name="notif_channel_run">Renderování</string>
+    <string name="notif_channel_done">Dokončeno</string>
 </resources>
