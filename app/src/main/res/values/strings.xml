@@ -41,10 +41,9 @@
     <string name="last_crash">Last app crash:\n%1$s</string>
 
     <string name="pick_color">Choose a color</string>
-    <string name="use_hex">Use hex</string>
+    <string name="use_color">Use</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
-    <string name="custom_color_hint">Custom color, e.g. #FF8800</string>
     <string name="invalid_color">Invalid color code: %1$s</string>
 
     <string name="about_title">About</string>
