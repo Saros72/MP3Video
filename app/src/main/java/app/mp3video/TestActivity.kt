@@ -229,9 +229,9 @@ class TestActivity : ComponentActivity() {
     }
 
     /*
-     * Převede cesty v argumentech -i na SAF parametry FFmpegKitu.
-     * První testovací verze podporuje interní úložiště a vstupní soubory
-     * uvnitř vybrané pracovní složky. Ostatní argumenty zůstávají beze změny.
+     * Převede vstupy -i na SAF parametry FFmpegKitu.
+     * Relativní názvy se hledají od kořene vybrané pracovní složky;
+     * podporovány jsou také absolutní cesty uvnitř této složky.
      */
     private fun convertInputPaths(command: String): String {
         val treeUri = selectedFolderUri ?: return command
@@ -252,34 +252,60 @@ class TestActivity : ComponentActivity() {
         val rootPath = Environment.getExternalStorageDirectory().absolutePath +
             if (relativeRoot.isEmpty()) "" else "/$relativeRoot"
 
-        val inputPattern = Regex("""(?i)(-i\s+)("[^"]+"|[^\s]+)""")
+        // -i podporuje cestu v uvozovkách, apostrofech i bez uvozovek.
+        // Relativní názvy (např. test.mp4 nebo videa/test.mp4) se hledají
+        // od kořene vybrané pracovní složky.
+        val inputPattern = Regex("""(?i)(-i\s+)("[^"]+"|'[^']+'|[^\s]+)""")
         return inputPattern.replace(command) { match ->
             val rawArgument = match.groupValues[2]
-            val path = rawArgument.removeSurrounding("\"").removeSurrounding("'")
-            if (!path.startsWith("/")) {
+            val path = rawArgument
+                .removeSurrounding("\"")
+                .removeSurrounding("'")
+
+            // Síťové adresy a speciální FFmpeg vstupy nejsou soubory v SAF stromu.
+            if (path.contains("://") || path.startsWith("pipe:") ||
+                path.startsWith("data:") || path == "-"
+            ) {
                 match.value
             } else {
                 val normalizedPath = path.trimEnd('/')
-                val prefix = rootPath.trimEnd('/') + "/"
-                if (!normalizedPath.startsWith(prefix)) {
-                    match.value
-                } else {
-                    val relativePath = normalizedPath.removePrefix(prefix)
-                    val documentUri = findDocumentUri(treeUri, treeDocumentId, relativePath)
-                        ?: throw IllegalArgumentException(
-                            "Soubor nebyl nalezen ve vybrané pracovní složce: $path"
-                        )
-                    val safParameter = FFmpegKitConfig.getSafParameterForRead(
-                        applicationContext,
-                        documentUri
-                    )
-                    if (safParameter.isNullOrBlank()) {
-                        throw IllegalStateException(
-                            "FFmpegKit nedokázal vytvořit SAF adresu pro soubor: $path"
-                        )
+                val relativePath = if (normalizedPath.startsWith("/")) {
+                    val rootPrefix = rootPath.trimEnd('/') + "/"
+                    when {
+                        normalizedPath == rootPath -> ""
+                        normalizedPath.startsWith(rootPrefix) ->
+                            normalizedPath.removePrefix(rootPrefix)
+                        else -> {
+                            // Absolutní cesta mimo vybranou složku zůstane beze změny.
+                            return@replace match.value
+                        }
                     }
-                    match.groupValues[1] + "\"$safParameter\""
+                } else {
+                    normalizedPath
                 }
+
+                if (relativePath.isEmpty()) {
+                    throw IllegalArgumentException(
+                        "Zadej soubor uvnitř vybrané pracovní složky."
+                    )
+                }
+
+                val documentUri = findDocumentUri(treeUri, treeDocumentId, relativePath)
+                    ?: throw IllegalArgumentException(
+                        "Soubor nebyl nalezen v pracovní složce: $path"
+                    )
+
+                val safParameter = FFmpegKitConfig.getSafParameterForRead(
+                    applicationContext,
+                    documentUri
+                )
+                if (safParameter.isNullOrBlank()) {
+                    throw IllegalStateException(
+                        "FFmpegKit nedokázal vytvořit SAF adresu pro soubor: $path"
+                    )
+                }
+
+                match.groupValues[1] + "\"$safParameter\""
             }
         }
     }
