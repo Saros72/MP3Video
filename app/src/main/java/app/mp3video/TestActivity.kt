@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.text.InputType
-import android.webkit.MimeTypeMap
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -22,12 +21,8 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
-import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
-import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
-import com.arthenica.ffmpegkit.LogCallback
-import com.arthenica.ffmpegkit.ReturnCode
-import com.arthenica.ffmpegkit.StatisticsCallback
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Jednoduchý příkazový řádek FFmpeg s pracovní složkou vybranou přes SAF.
 class TestActivity : ComponentActivity() {
@@ -41,7 +36,6 @@ class TestActivity : ComponentActivity() {
     private lateinit var clearBtn: Button
     private lateinit var folderView: TextView
 
-    private var sessionId = -1L
     private var selectedFolderUri: Uri? = null
 
     private val prefs by lazy {
@@ -64,9 +58,9 @@ class TestActivity : ComponentActivity() {
             }
         }
 
-    private val pending = StringBuilder()
-    private var scheduled = false
     private val handler = Handler(Looper.getMainLooper())
+    private val syncScheduled = AtomicBoolean(false)
+    private var shown = 0L   // kolik znaků logu ze služby už je na obrazovce
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableDarkEdgeToEdge()
@@ -74,6 +68,10 @@ class TestActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
 
         restoreWorkingFolder()
+        // Zbytky po výstupu, který nebyl dokončen (např. když Android aplikaci zabil)
+        if (!JobState.active) {
+            cacheDir.listFiles { f -> f.name.startsWith("cli_out.") }?.forEach { it.delete() }
+        }
 
         val pad = dp(16)
         val root = LinearLayout(this).apply {
@@ -130,10 +128,12 @@ class TestActivity : ComponentActivity() {
 
         runBtn = appButton(getString(R.string.btn_start), true, 14f) { run() }
         cancelBtn = appButton(getString(R.string.btn_cancel), false, 14f) {
-            if (sessionId >= 0) FFmpegKit.cancel(sessionId)
+            RenderService.cancel()
         }
         clearBtn = appButton(getString(R.string.cli_clear), false, 14f) {
             logView.text = ""
+            JobState.clearLog()
+            shown = JobState.logTotal()
             updateClearButton()
         }
 
@@ -203,21 +203,38 @@ class TestActivity : ComponentActivity() {
         }
     }
 
-    private fun queue(s: String) {
-        synchronized(pending) {
-            pending.append(s)
-            if (scheduled) return
-            scheduled = true
-        }
-        handler.postDelayed({ flush() }, 100)
+    // Log a stav běžící úlohy se berou ze služby; po návratu do obrazovky se doplní to, co mezitím vzniklo
+    override fun onResume() {
+        super.onResume()
+        JobState.listener = { scheduleSync() }
+        sync()
     }
 
-    private fun flush() {
-        val text = synchronized(pending) {
-            scheduled = false
-            pending.toString().also { pending.setLength(0) }
+    override fun onPause() {
+        JobState.listener = null
+        handler.removeCallbacksAndMessages(null)
+        syncScheduled.set(false)
+        super.onPause()
+    }
+
+    private fun scheduleSync() {
+        if (syncScheduled.compareAndSet(false, true)) {
+            handler.postDelayed({
+                syncScheduled.set(false)
+                sync()
+            }, 100)
         }
-        append(text)
+    }
+
+    private fun sync() {
+        if (JobState.kind == JobState.Kind.CLI) {
+            val (text, total) = JobState.logSince(shown)
+            shown = total
+            if (text.isNotEmpty()) append(text)
+            setRunning(JobState.active)
+        } else {
+            setRunning(false)
+        }
     }
 
     private fun append(s: String) {
@@ -228,9 +245,6 @@ class TestActivity : ComponentActivity() {
         updateClearButton()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
-
-    // Výstup se renderuje do mezipaměti aplikace a po úspěšném dokončení se zkopíruje do pracovní složky
-    private class PendingOutput(val temp: File, val parentUri: Uri, val fileName: String)
 
     private data class WorkingTree(
         val treeUri: Uri,
@@ -378,34 +392,7 @@ class TestActivity : ComponentActivity() {
 
         val replacement = match.groupValues[1] + "\"${temp.absolutePath}\""
         val convertedCommand = command.replaceRange(match.range, replacement)
-        return convertedCommand to PendingOutput(temp, parentUri, fileName)
-    }
-
-    // Zkopíruje hotový soubor z mezipaměti do pracovní složky a vrátí výsledný název
-    private fun saveToWorkingFolder(out: PendingOutput): String {
-        if (!out.temp.exists() || out.temp.length() == 0L) {
-            throw IllegalStateException(getString(R.string.cli_output_empty))
-        }
-        val name = findAvailableFileName(out.parentUri, out.fileName)
-        val uri = DocumentsContract.createDocument(
-            contentResolver,
-            out.parentUri,
-            getMimeType(name),
-            name
-        ) ?: throw IllegalStateException(getString(R.string.cli_create_failed, name))
-
-        try {
-            contentResolver.openOutputStream(uri, "wt")!!.use { target ->
-                out.temp.inputStream().use { it.copyTo(target) }
-            }
-        } catch (t: Throwable) {
-            try {
-                DocumentsContract.deleteDocument(contentResolver, uri)
-            } catch (_: Throwable) {
-            }
-            throw t
-        }
-        return name
+        return convertedCommand to PendingOutput(temp, tree.treeUri, parentUri, fileName)
     }
 
     private fun isDirectory(documentUri: Uri): Boolean {
@@ -419,47 +406,6 @@ class TestActivity : ComponentActivity() {
             }
         }
         return false
-    }
-
-    private fun findAvailableFileName(parentUri: Uri, requestedName: String): String {
-        val existingNames = mutableSetOf<String>()
-        val parentDocumentId = DocumentsContract.getDocumentId(parentUri)
-        val treeUri = selectedFolderUri
-            ?: throw IllegalStateException(getString(R.string.cli_no_folder))
-
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-            treeUri,
-            parentDocumentId
-        )
-        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-
-        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-            val nameColumn = cursor.getColumnIndexOrThrow(
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME
-            )
-            while (cursor.moveToNext()) {
-                existingNames.add(cursor.getString(nameColumn))
-            }
-        }
-
-        if (requestedName !in existingNames) return requestedName
-
-        val dot = requestedName.lastIndexOf('.')
-        val base = if (dot > 0) requestedName.substring(0, dot) else requestedName
-        val extension = if (dot > 0) requestedName.substring(dot) else ""
-
-        var index = 1
-        while (true) {
-            val candidate = "$base ($index)$extension"
-            if (candidate !in existingNames) return candidate
-            index++
-        }
-    }
-
-    private fun getMimeType(fileName: String): String {
-        val extension = fileName.substringAfterLast('.', "").lowercase()
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-            ?: "application/octet-stream"
     }
 
     // Projde podsložky SAF stromu a vrátí URI požadovaného souboru nebo složky.
@@ -525,72 +471,60 @@ class TestActivity : ComponentActivity() {
     private fun run() {
         val rawCommand = cmd.text.toString().trim()
         if (rawCommand.isEmpty()) return
-
-        setRunning(true)
-
-        var pending: PendingOutput? = null
-        val command = try {
-            val inputConverted = convertInputPaths(rawCommand)
-            val (outputConverted, created) = convertOutputPath(inputConverted)
-            pending = created
-            outputConverted
-        } catch (t: Throwable) {
-            setRunning(false)
-            append(getString(R.string.cli_prepare_error, t.message ?: "") + "\n\n")
+        if (JobState.active) {
+            append(getString(R.string.job_busy) + "\n\n")
             return
         }
 
-        append("> ffmpeg $rawCommand\n")
-        if (command != rawCommand) {
-            append(getString(R.string.cli_modified_command, command) + "\n")
-        }
-        val out = pending
-        append("\n")
-
-        try {
-            val session = FFmpegKit.executeAsync(
-                command,
-                FFmpegSessionCompleteCallback { s ->
-                    val rc = s.returnCode
-                    var savedName: String? = null
-                    var saveError: String? = null
-                    if (ReturnCode.isSuccess(rc) && out != null) {
-                        try {
-                            savedName = saveToWorkingFolder(out)
-                        } catch (t: Throwable) {
-                            saveError = t.message ?: t.toString()
-                        }
-                    }
-                    out?.temp?.delete()
-
-                    val message = when {
-                        saveError != null ->
-                            "\n" + getString(R.string.cli_save_error, saveError) + "\n\n"
-                        ReturnCode.isSuccess(rc) ->
-                            "\n${getString(R.string.cli_done)}" +
-                                (if (savedName != null) " – " +
-                                    getString(R.string.cli_saved, savedName) else "") + "\n\n"
-                        ReturnCode.isCancel(rc) ->
-                            "\n${getString(R.string.cli_cancelled)}\n\n"
-                        else ->
-                            "\n${getString(R.string.cli_error, rc.toString())}\n\n"
-                    }
-                    runOnUiThread {
-                        flush()
-                        setRunning(false)
-                        append(message)
-                    }
-                },
-                LogCallback { l -> queue(l.message) },
-                StatisticsCallback { }
-            )
-            sessionId = session.sessionId
+        var created: PendingOutput? = null
+        val command = try {
+            val inputConverted = convertInputPaths(rawCommand)
+            val (outputConverted, output) = convertOutputPath(inputConverted)
+            created = output
+            outputConverted
         } catch (t: Throwable) {
-            out?.temp?.delete()
-            setRunning(false)
-            append(
-                getString(R.string.cli_exception, t.stackTraceToString().take(1500)) + "\n"
-            )
+            append(getString(R.string.cli_prepare_error, t.message ?: "") + "\n\n")
+            return
         }
+        val out = created
+
+        if (!JobState.begin(JobState.Kind.CLI)) {
+            append(getString(R.string.job_busy) + "\n\n")
+            return
+        }
+        shown = JobState.logTotal()
+        askNotificationPermissionOnce(this)
+
+        JobState.appendLog("> ffmpeg $rawCommand\n", notify = false)
+        if (command != rawCommand) {
+            JobState.appendLog(getString(R.string.cli_modified_command, command) + "\n", notify = false)
+        }
+        JobState.appendLog("\n", notify = false)
+        setRunning(true)
+
+        // Služba ffmpeg spustí, po dokončení zkopíruje výstup do pracovní složky a smaže dočasný soubor
+        RenderService.start(
+            this,
+            RenderJob(
+                kind = JobState.Kind.CLI,
+                title = getString(R.string.menu_cli),
+                command = command,
+                durationSec = 0.0,
+                target = TestActivity::class.java,
+                tempFile = out?.temp,
+                runningText = getString(R.string.cli_running),
+                cancelText = getString(R.string.cli_cancelled),
+                failText = { ctx, rc, _ -> ctx.getString(R.string.cli_error, rc.toString()) },
+                save = { ctx ->
+                    val done = ctx.getString(R.string.cli_done)
+                    if (out == null) {
+                        SaveResult(done)
+                    } else {
+                        SaveResult(done + " – " + ctx.getString(R.string.cli_saved, saveToFolder(ctx, out)))
+                    }
+                }
+            )
+        )
+        scheduleSync()
     }
 }

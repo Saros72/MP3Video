@@ -2,7 +2,6 @@ package app.mp3video
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -11,8 +10,6 @@ import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
@@ -27,11 +24,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
-import com.arthenica.ffmpegkit.LogCallback
-import com.arthenica.ffmpegkit.ReturnCode
-import com.arthenica.ffmpegkit.StatisticsCallback
 import java.io.ByteArrayInputStream
 import java.io.File
 import kotlin.concurrent.thread
@@ -52,9 +44,7 @@ class MainActivity : ComponentActivity() {
     private val colors = DEFAULT_COLORS.toMutableList()
     private var isRunning = false
 
-    private var renderId = -1L
     private var lastUri: Uri? = null
-    private val lastLog = StringBuilder()
 
     private lateinit var previewView: ImageView
     private lateinit var audioBtn: Button
@@ -205,9 +195,7 @@ class MainActivity : ComponentActivity() {
 
         // Tlačítka jsou nad ukazatelem, takže se při spuštění nic neposouvá
         startBtn = appButton(getString(R.string.btn_start), true) { start() }
-        cancelBtn = appButton(getString(R.string.btn_cancel), false) {
-            if (renderId >= 0) FFmpegKit.cancel(renderId)
-        }
+        cancelBtn = appButton(getString(R.string.btn_cancel), false) { RenderService.cancel() }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(startBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         buttons.addView(cancelBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -256,6 +244,51 @@ class MainActivity : ComponentActivity() {
         if (crash.exists()) {
             showError(getString(R.string.last_crash, crash.readText().take(1500)))
             crash.delete()
+        }
+    }
+
+    // Po návratu do aplikace se obrazovka napojí na úlohu, která mezitím běžela ve službě
+    override fun onResume() {
+        super.onResume()
+        JobState.listener = { runOnUiThread { sync() } }
+        sync()
+    }
+
+    override fun onPause() {
+        JobState.listener = null
+        super.onPause()
+    }
+
+    private fun sync() {
+        if (JobState.kind != JobState.Kind.RENDER) return
+        val p = JobState.progress
+        when (JobState.phase) {
+            JobState.Phase.RUNNING, JobState.Phase.SAVING -> {
+                if (!isRunning) setRunningUi(true)
+                if (p >= 0) progress.progress = (p * 1000).toInt()
+                when {
+                    JobState.phase == JobState.Phase.SAVING -> showStatus(getString(R.string.status_saving))
+                    p >= 0 -> showStatus(getString(R.string.status_rendering_pct, (p * 100).toInt()))
+                    else -> showStatus(getString(R.string.status_rendering))
+                }
+            }
+            JobState.Phase.DONE -> {
+                if (isRunning) setRunningUi(false)
+                progress.progress = 1000
+                lastUri = JobState.resultUri
+                playBtn.visibility = if (lastUri != null) View.VISIBLE else View.GONE
+                showStatus(JobState.message ?: "")
+            }
+            JobState.Phase.FAILED -> {
+                if (isRunning) setRunningUi(false)
+                showError(JobState.message ?: "")
+            }
+            JobState.Phase.CANCELLED -> {
+                if (isRunning) setRunningUi(false)
+                progress.progress = 0
+                showStatus(JobState.message ?: "")
+            }
+            JobState.Phase.IDLE -> {}
         }
     }
 
@@ -427,16 +460,17 @@ class MainActivity : ComponentActivity() {
 
     // ---------- Renderování ----------
 
+    // Render běží ve službě, aby ho Android nezabil po odchodu z aplikace
     private fun start() {
         val a = audioFile
         if (a == null) {
             showStatus(getString(R.string.status_pick_audio_first))
             return
         }
-        setRunningUi(true)
-        progress.progress = 0
-        showStatus(getString(R.string.status_rendering))
-        lastLog.setLength(0)
+        if (JobState.active) {
+            showStatus(getString(R.string.job_busy))
+            return
+        }
 
         val cover = coverFile()
         val out = File(cacheDir, "out.mp4")
@@ -444,68 +478,33 @@ class MainActivity : ComponentActivity() {
         val grad = File(cacheDir, "grad.png")
         if (vis != Vis.NONE) writeGradientPng(grad, res.w, even(vis.height, res.h), colors.toIntArray())
         val cmd = renderCommand(a, cover, out, vis, res, grad)
+        val fileName = audioBase.ifEmpty { "mp3video" } + ".mp4"
 
-        val session = FFmpegKit.executeAsync(
-            cmd,
-            FFmpegSessionCompleteCallback { s ->
-                val rc = s.returnCode
-                runOnUiThread {
-                    setRunningUi(false)
-                    when {
-                        ReturnCode.isSuccess(rc) -> saveToMovies(out)
-                        ReturnCode.isCancel(rc) -> {
-                            progress.progress = 0
-                            showStatus(getString(R.string.status_cancelled))
-                        }
-                        else -> showError(
-                            getString(R.string.err_render_failed) + "\n" +
-                                synchronized(lastLog) { lastLog.takeLast(600) }
-                        )
-                    }
-                }
-            },
-            LogCallback { l ->
-                synchronized(lastLog) {
-                    lastLog.append(l.message)
-                    if (lastLog.length > 4000) lastLog.delete(0, lastLog.length - 3000)
-                }
-            },
-            StatisticsCallback { st ->
-                if (durationSec > 0) {
-                    val p = (st.time.toDouble() / 1000.0 / durationSec).coerceIn(0.0, 1.0)
-                    runOnUiThread {
-                        progress.progress = (p * 1000).toInt()
-                        status.text = getString(R.string.status_rendering_pct, (p * 100).toInt())
-                    }
-                }
-            },
-        )
-        renderId = session.sessionId
-    }
-
-    private fun saveToMovies(out: File) {
-        showStatus(getString(R.string.status_saving))
-        thread {
-            try {
-                val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, audioBase.ifEmpty { "mp3video" } + ".mp4")
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Mp3Video")
-                }
-                val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error(getString(R.string.err_create_file))
-                contentResolver.openOutputStream(uri)!!.use { o ->
-                    out.inputStream().use { it.copyTo(o) }
-                }
-                runOnUiThread {
-                    lastUri = uri
-                    progress.progress = 1000
-                    playBtn.visibility = View.VISIBLE
-                    showStatus(getString(R.string.status_saved))
-                }
-            } catch (t: Throwable) {
-                runOnUiThread { showError(getString(R.string.err_save, t.message ?: "")) }
-            }
+        if (!JobState.begin(JobState.Kind.RENDER)) {
+            showStatus(getString(R.string.job_busy))
+            return
         }
+        askNotificationPermissionOnce(this)
+        setRunningUi(true)
+        progress.progress = 0
+        showStatus(getString(R.string.status_rendering))
+
+        RenderService.start(
+            this,
+            RenderJob(
+                kind = JobState.Kind.RENDER,
+                title = "MP3Video",
+                command = cmd,
+                durationSec = durationSec,
+                target = MainActivity::class.java,
+                tempFile = out,
+                runningText = getString(R.string.status_rendering),
+                cancelText = getString(R.string.status_cancelled),
+                failText = { ctx, _, tail -> ctx.getString(R.string.err_render_failed) + "\n" + tail },
+                save = { ctx ->
+                    SaveResult(ctx.getString(R.string.status_saved), saveVideoToMovies(ctx, out, fileName))
+                }
+            )
+        )
     }
 }
