@@ -83,4 +83,5 @@
     <string name="cli_running">Running…</string>
     <string name="notif_channel_run">Rendering</string>
     <string name="notif_channel_done">Finished</string>
+    <string name="render_keep_open">Keep the app open while rendering, otherwise the system may pause it.</string>
 </resources>
