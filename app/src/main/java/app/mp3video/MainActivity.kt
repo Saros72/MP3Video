@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var plusBtn: TextView
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
+    private lateinit var keepOpenHint: TextView
     private lateinit var startBtn: Button
     private lateinit var cancelBtn: Button
     private lateinit var playBtn: Button
@@ -219,6 +220,15 @@ class MainActivity : ComponentActivity() {
         }
         content.addView(status, rowParams(8))
 
+        // Upozornění, které je vidět jen během renderu
+        keepOpenHint = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Theme.TEXT_MUTED)
+            text = getString(R.string.render_keep_open)
+            visibility = View.GONE
+        }
+        content.addView(keepOpenHint, rowParams(4))
+
         playBtn = appButton(getString(R.string.btn_play), false) {
             val uri = lastUri
             if (uri != null) {
@@ -372,6 +382,7 @@ class MainActivity : ComponentActivity() {
             it.alpha = if (running) 0.4f else 1f
         }
         if (running) playBtn.visibility = View.GONE
+        keepOpenHint.visibility = if (running) View.VISIBLE else View.GONE
         updateColorButtons()
     }
 
