@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
@@ -392,10 +393,16 @@ class MainActivity : ComponentActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "?"
 
-    // Vlastní cover > obrázek z mp3 > vygenerovaná karta s názvem
+    // Obrázek res/drawable-nodpi/cover.png, který se ukáže, dokud není vybraná hudba
+    private val defaultCover: Bitmap by lazy {
+        BitmapFactory.decodeResource(resources, R.drawable.cover)
+    }
+
+    // Vlastní cover > obrázek z mp3 > (bez hudby) výchozí obrázek > karta s názvem písně
     private fun coverBitmap(): Bitmap =
         userCover ?: embedded
-            ?: generatedCover(audioTitle ?: audioBase.ifEmpty { getString(R.string.cover_placeholder) })
+            ?: if (audioFile == null) defaultCover
+            else generatedCover(audioTitle ?: audioBase.ifEmpty { getString(R.string.cover_placeholder) })
 
     private fun coverFile(): File {
         val f = File(cacheDir, "cover.jpg")
