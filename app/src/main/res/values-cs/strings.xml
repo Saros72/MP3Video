@@ -44,13 +44,13 @@
     <string name="invalid_color">Neplatný kód barvy: %1$s</string>
 
     <string name="about_title">O aplikaci</string>
-    <string name="about_description">Vytvoří video z hudby (mp3) a obrázku, volitelně s animovanou vizualizací zvuku, například pro nahrání na YouTube. Všechno se počítá přímo v telefonu.</string>
+    <string name="about_description">Vytvoří video z hudby (mp3) a obrázku, volitelně s animovanou vizualizací zvuku, například pro nahrání na YouTube.</string>
     <string name="about_licenses_title">Použité součásti a licence</string>
     <string name="about_ffmpeg">• FFmpeg, licence LGPL v3 (ffmpeg.org/legal.html)</string>
     <string name="about_ffmpegkit">• FFmpegKit, komunitní fork dev.ffmpegkit-maintained, licence LGPL v3</string>
     <string name="about_other">• Další knihovny uvnitř FFmpegu (např. LAME, Opus, libvpx, OpenH264) mají své vlastní licence.</string>
     <string name="about_author">Autor: Sároš</string>
-    <string name="about_legal">FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg ani se službou YouTube.</string>
+    <string name="about_legal">FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg.</string>
     <string name="cli_hint">Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\nCesty se berou z pracovní složky, např. -i vstup.mp3 vystup.wav</string>
     <string name="cli_grant_access">Vybrat pracovní složku</string>
     <string name="cli_folder_none">Pracovní složka není vybrána.</string>
