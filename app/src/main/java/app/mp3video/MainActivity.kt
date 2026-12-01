@@ -502,7 +502,7 @@ class MainActivity : ComponentActivity() {
             showStatus(getString(R.string.job_busy))
             return
         }
-        askStartupPermissions(this)
+        askNotificationPermissionOnce(this)
         setRunningUi(true)
         progress.progress = 0
         showStatus(getString(R.string.status_rendering))

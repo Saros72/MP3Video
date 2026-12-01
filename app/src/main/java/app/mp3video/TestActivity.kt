@@ -493,7 +493,7 @@ class TestActivity : ComponentActivity() {
             return
         }
         shown = JobState.logTotal()
-        askStartupPermissions(this)
+        askNotificationPermissionOnce(this)
 
         JobState.appendLog("> ffmpeg $rawCommand\n", notify = false)
         if (command != rawCommand) {
