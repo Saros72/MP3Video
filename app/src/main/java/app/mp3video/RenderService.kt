@@ -1,6 +1,7 @@
 package app.mp3video
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -13,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -114,16 +116,35 @@ object JobState {
     }
 }
 
-// Při prvním spuštění úlohy požádá o oprávnění k notifikacím (Android 13+). Úloha běží i bez něj.
-fun askNotificationPermissionOnce(activity: Activity) {
-    if (Build.VERSION.SDK_INT < 33) return
-    if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-        PackageManager.PERMISSION_GRANTED
-    ) return
+// Při spuštění úlohy jednou požádá o oprávnění k notifikacím (Android 13+) a při dalším spuštění o výjimku
+// z optimalizace baterie. Úloha běží i bez nich. Dva dialogy najednou se nezobrazují.
+@SuppressLint("BatteryLife")
+fun askStartupPermissions(activity: Activity) {
     val prefs = activity.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-    if (prefs.getBoolean("notifications_asked", false)) return
-    prefs.edit().putBoolean("notifications_asked", true).apply()
-    activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+
+    if (Build.VERSION.SDK_INT >= 33 &&
+        activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED &&
+        !prefs.getBoolean("notifications_asked", false)
+    ) {
+        prefs.edit().putBoolean("notifications_asked", true).apply()
+        activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        return
+    }
+
+    val pm = activity.getSystemService(PowerManager::class.java)
+    if (!pm.isIgnoringBatteryOptimizations(activity.packageName) &&
+        !prefs.getBoolean("battery_asked", false)
+    ) {
+        prefs.edit().putBoolean("battery_asked", true).apply()
+        try {
+            activity.startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:" + activity.packageName))
+            )
+        } catch (_: Throwable) {
+        }
+    }
 }
 
 // Služba na popředí: drží běžící ffmpeg, aby ho Android nezabil po odchodu z aplikace.
@@ -174,12 +195,11 @@ class RenderService : Service() {
         pending = null
         createChannels()
         // Po startForegroundService je nutné do pár sekund zavolat startForeground
-        val type = if (Build.VERSION.SDK_INT >= 35) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-        } else {
+        startForeground(
+            ID_RUN,
+            runningNotification(job, -1.0),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        }
-        startForeground(ID_RUN, runningNotification(job, -1.0), type)
+        )
 
         if (job == null) {
             stopSelf()
