@@ -46,7 +46,7 @@ If this policy changes, the new version will be published at this address with a
 
 ### Contact
 
-Sároš – mp3video.saros@gmail.com
+Petr Sárka – mp3video.saros@gmail.com
 
 ---
 
@@ -94,4 +94,4 @@ Pokud se tyto zásady změní, nová verze bude zveřejněna na této adrese s a
 
 ### Kontakt
 
-Sároš – mp3video.saros@gmail.com
+Petr Sárka – mp3video.saros@gmail.com

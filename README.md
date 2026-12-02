@@ -45,7 +45,7 @@ Video is encoded with [FFmpeg](https://ffmpeg.org) through FFmpegKit, using the 
 
 ## Author
 
-Sároš
+Petr Sárka
 
 ---
 
@@ -94,4 +94,4 @@ Video se kóduje pomocí [FFmpegu](https://ffmpeg.org) přes FFmpegKit, v LGPL v
 
 ### Autor
 
-Sároš
+Petr Sárka
