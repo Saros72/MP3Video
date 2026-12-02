@@ -52,7 +52,7 @@
     <string name="about_ffmpeg">• FFmpeg, LGPL v3 license (ffmpeg.org/legal.html)</string>
     <string name="about_ffmpegkit">• FFmpegKit, community fork dev.ffmpegkit-maintained, LGPL v3 license</string>
     <string name="about_other">• Other libraries inside FFmpeg (e.g. LAME, Opus, libvpx, OpenH264) have their own licenses.</string>
-    <string name="about_author">Author: Sároš</string>
+    <string name="about_author">Author: Petr Sárka</string>
     <string name="about_legal">FFmpeg is a trademark of Fabrice Bellard. This app is not affiliated with the FFmpeg project.</string>
     <string name="cli_hint">Enter arguments without the word ffmpeg, e.g. -version or -h.\nPaths are taken from the working folder, e.g. -i input.mp3 output.wav</string>
     <string name="cli_grant_access">Choose working folder</string>
