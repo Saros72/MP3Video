@@ -445,6 +445,9 @@ class MainActivity : ComponentActivity() {
                     audioTitle = title?.takeIf { it.isNotBlank() }
                     durationSec = dur
                     embedded = pic
+                    // Vlastní cover patřil k předchozí hudbě, u nové se vrací automatický
+                    userCover = null
+                    coverBtn.text = getString(R.string.pick_cover)
                     audioBtn.text = getString(R.string.audio_selected, name)
                     refreshPreview()
                 }
