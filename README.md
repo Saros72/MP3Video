@@ -4,6 +4,19 @@
 
 Android app that turns an audio file (MP3 and other formats) and a cover image into an MP4 video with an animated audio visualization. Made for uploading music to YouTube and similar services.
 
+## Screenshots
+
+<p>
+  <img src="screenshots/Screenshot_1.jpg" width="32%" alt="Main screen">
+  <img src="screenshots/Screenshot_2.jpg" width="32%" alt="Rendering">
+  <img src="screenshots/Screenshot_3.jpg" width="32%" alt="Done">
+</p>
+<p>
+  <img src="screenshots/Screenshot_4.jpg" width="32%" alt="Result video with wave visualization">
+  <img src="screenshots/Screenshot_5.jpg" width="32%" alt="FFmpeg CLI">
+  <img src="screenshots/Screenshot_6.jpg" width="32%" alt="FFmpeg CLI log">
+</p>
+
 ## Features
 
 - Video from an audio file and a cover image: the cover is taken from the audio tags, or you pick your own; without a cover a card with the song title is generated
