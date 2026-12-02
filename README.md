@@ -41,7 +41,7 @@ The app does not collect, store or send any personal data and has no network acc
 
 ## Licenses
 
-Video is encoded with [FFmpeg](https://ffmpeg.org) through FFmpegKit, using the LGPL build (`ffmpeg-kit-full`). FFmpeg is licensed under the LGPL v2.1 or later. See the About window in the app for details.
+Video is encoded with [FFmpeg](https://ffmpeg.org) through FFmpegKit, using the LGPL build (`ffmpeg-kit-full`). FFmpeg is licensed under the LGPL v3. See the About window in the app for details.
 
 ## Author
 
@@ -90,7 +90,7 @@ Aplikace neshromažďuje, neukládá ani neodesílá žádné osobní údaje a n
 
 ### Licence
 
-Video se kóduje pomocí [FFmpegu](https://ffmpeg.org) přes FFmpegKit, v LGPL variantě (`ffmpeg-kit-full`). FFmpeg je licencován pod LGPL v2.1 nebo novější. Podrobnosti jsou v okně O aplikaci.
+Video se kóduje pomocí [FFmpegu](https://ffmpeg.org) přes FFmpegKit, v LGPL variantě (`ffmpeg-kit-full`). FFmpeg je licencován pod LGPL v3. Podrobnosti jsou v okně O aplikaci.
 
 ### Autor
 
