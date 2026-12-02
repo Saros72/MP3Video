@@ -49,7 +49,7 @@
     <string name="about_ffmpeg">• FFmpeg, licence LGPL v3 (ffmpeg.org/legal.html)</string>
     <string name="about_ffmpegkit">• FFmpegKit, komunitní fork dev.ffmpegkit-maintained, licence LGPL v3</string>
     <string name="about_other">• Další knihovny uvnitř FFmpegu (např. LAME, Opus, libvpx, OpenH264) mají své vlastní licence.</string>
-    <string name="about_author">Autor: Sároš</string>
+    <string name="about_author">Autor: Petr Sárka</string>
     <string name="about_legal">FFmpeg je ochranná známka Fabrice Bellarda. Aplikace není spojena s projektem FFmpeg.</string>
     <string name="cli_hint">Zadej argumenty bez slova ffmpeg, např. -version nebo -h.\nCesty se berou z pracovní složky, např. -i vstup.mp3 vystup.wav</string>
     <string name="cli_grant_access">Vybrat pracovní složku</string>
