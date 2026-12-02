@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "app.mp3video"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.mp3video"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
-        versionName = "0.1"
+        versionName = "1.0.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
