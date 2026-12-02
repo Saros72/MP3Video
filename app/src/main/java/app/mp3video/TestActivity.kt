@@ -90,7 +90,7 @@ class TestActivity : ComponentActivity() {
 
         root.addView(TextView(this).apply {
             text = getString(R.string.cli_hint)
-            textSize = 12f
+            textSize = 13f
             setTextColor(Theme.TEXT_MUTED)
             setTextIsSelectable(true)
         }, rowParams(6))
@@ -101,7 +101,7 @@ class TestActivity : ComponentActivity() {
         root.addView(folderBtn, rowParams(8))
 
         folderView = TextView(this).apply {
-            textSize = 11f
+            textSize = 13f
             setTextColor(Theme.TEXT_MUTED)
             setTextIsSelectable(true)
         }
@@ -111,7 +111,7 @@ class TestActivity : ComponentActivity() {
         cmd = EditText(this).apply {
             hint = "-version"
             setText("-version")
-            textSize = 12f
+            textSize = 13f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.TOP
             minLines = 3
