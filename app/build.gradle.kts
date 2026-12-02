@@ -16,6 +16,27 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    // Podpis release se bere z proměnných prostředí (GitHub Secrets). Bez nich se release nepodepíše,
+    // takže debug build a lokální build fungují dál.
+    val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false   // FFmpegKit potřebuje své třídy beze změn
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
